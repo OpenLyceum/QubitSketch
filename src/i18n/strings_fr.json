@@ -89,6 +89,7 @@
       "redo": "Rétablir",
       "previousStep": "Étape précédente",
       "nextStep": "Étape suivante",
+      "slot": "Qubit {{qubit}}, étape {{step}}",
       "blochSphere": "Sphère de Bloch — faites glisser pour faire tourner l'état du qubit",
       "resetAll": "Tout réinitialiser",
       "openQasm": "Importer et exporter OpenQASM"

@@ -136,6 +136,14 @@ export class CircuitCanvas extends Node {
           lineWidth: 1,
           cornerRadius: 4,
           cursor: "pointer",
+          tagName: "button",
+          accessibleName: new PatternStringProperty(
+            StringManager.getInstance().getA11yStrings().controls.slotStringProperty,
+            {
+              qubit: q,
+              step: s + 1,
+            },
+          ),
         });
         rowNode.addChild(slot);
         nodeRow.push(null);
@@ -149,6 +157,8 @@ export class CircuitCanvas extends Node {
           out: () => {
             slot.fill = QubitSketchColors.slotBackgroundColorProperty;
           },
+          // Keyboard activation mirrors a palette drop, including replacement of rotation gates.
+          click: () => model.placeCell(q, stepIndex),
           down: () => {
             // Clicking an existing rotation gate (with any non-eraser tool) opens its angle inspector.
             const cell = cellAt(model.circuitProperty.value, q, stepIndex);

@@ -155,6 +155,13 @@ export class GatePalettePanel extends Node {
         });
       }
 
+      // Enter or Space selects the tool without starting a pointer drag.
+      hitArea.addInputListener({
+        click: () => {
+          model.selectedToolProperty.value = tool;
+        },
+      });
+
       if (dragContext === undefined) {
         // Click-to-select only.
         hitArea.addInputListener({
@@ -176,8 +183,7 @@ export class GatePalettePanel extends Node {
             preview = null;
           }
         };
-        // Palette drag-to-place is pointer-only; keyboard placement uses click-
-        // to-select tool then slot focus / place shortcuts elsewhere in the sim.
+        // Palette drag-to-place is pointer-only; use Enter or Space on the tool, then on a circuit slot.
         const dragListener = new DragListener({
           start: (event) => {
             hideTooltip();
