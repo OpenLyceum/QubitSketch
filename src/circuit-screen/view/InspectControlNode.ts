@@ -84,6 +84,7 @@ export class InspectControlNode extends HBox {
     });
 
     const liveButton = new RectangularPushButton({
+      accessibleName: strings.liveStringProperty,
       ...buttonAppearance,
       content: new Text(strings.liveStringProperty, {
         font: FONTS.caption,

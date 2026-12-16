@@ -54,6 +54,7 @@ export class MeasurementHistogramNode extends Node {
     });
 
     const measureButton = new RectangularPushButton({
+      accessibleName: labels.measureStringProperty,
       content: new Text(labels.measureStringProperty, {
         font: FONTS.body,
         fill: QubitSketchColors.onGateTextColorProperty,
@@ -69,6 +70,7 @@ export class MeasurementHistogramNode extends Node {
     });
 
     const clearButton = new RectangularPushButton({
+      accessibleName: labels.clearShotsStringProperty,
       content: new Text(labels.clearShotsStringProperty, {
         font: FONTS.body,
         fill: QubitSketchColors.onGateTextColorProperty,
