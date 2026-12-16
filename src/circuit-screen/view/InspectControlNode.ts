@@ -55,6 +55,7 @@ export class InspectControlNode extends HBox {
         (step, depth) => depth > 0 && (step ?? depth) > 0,
       ),
       accessibleName: a11yControls.previousStepStringProperty,
+      accessibleHelpText: a11yControls.previousStepHelpTextStringProperty,
     });
 
     const nextButton = new RectangularPushButton({
@@ -71,6 +72,7 @@ export class InspectControlNode extends HBox {
       // Forward only makes sense while inspecting (live already sits at the end).
       enabledProperty: new DerivedProperty([stepProperty], (step) => step !== null),
       accessibleName: a11yControls.nextStepStringProperty,
+      accessibleHelpText: a11yControls.nextStepHelpTextStringProperty,
     });
 
     const readout = new Text("", {
@@ -85,6 +87,7 @@ export class InspectControlNode extends HBox {
 
     const liveButton = new RectangularPushButton({
       accessibleName: strings.liveStringProperty,
+      accessibleHelpText: a11yControls.liveHelpTextStringProperty,
       ...buttonAppearance,
       content: new Text(strings.liveStringProperty, {
         font: FONTS.caption,

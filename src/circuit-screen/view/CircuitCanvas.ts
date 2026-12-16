@@ -144,6 +144,7 @@ export class CircuitCanvas extends Node {
               step: s + 1,
             },
           ),
+          accessibleHelpText: StringManager.getInstance().getA11yStrings().controls.slotHelpTextStringProperty,
         });
         rowNode.addChild(slot);
         nodeRow.push(null);

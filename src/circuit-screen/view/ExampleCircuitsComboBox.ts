@@ -10,8 +10,10 @@
  * interactive, top-most layer).
  */
 import { Property, type ReadOnlyProperty } from "scenerystack/axon";
+import { StringUtils } from "scenerystack/phetcommon";
 import { HBox, type Node, Text } from "scenerystack/scenery";
 import { ComboBox, type ComboBoxItem } from "scenerystack/sun";
+import { Utterance } from "scenerystack/utterance-queue";
 import { StringManager } from "../../i18n/StringManager.js";
 import QubitSketchColors from "../../QubitSketchColors.js";
 import { FONTS } from "../../QubitSketchFonts.js";
@@ -39,6 +41,7 @@ export class ExampleCircuitsComboBox extends HBox {
       }
     }
 
+    const a11y = StringManager.getInstance().getA11yStrings();
     const comboBox = new ComboBox(selectedProperty, items, listParent, {
       buttonFill: QubitSketchColors.slotBackgroundColorProperty,
       buttonStroke: QubitSketchColors.panelBorderColorProperty,
@@ -49,6 +52,7 @@ export class ExampleCircuitsComboBox extends HBox {
       xMargin: 10,
       yMargin: 6,
       accessibleName: strings.labelStringProperty,
+      accessibleHelpText: a11y.controls.examplesHelpTextStringProperty,
     });
 
     super({
@@ -63,6 +67,7 @@ export class ExampleCircuitsComboBox extends HBox {
       ],
     });
 
+    const presetLoadedUtterance = new Utterance();
     selectedProperty.lazyLink((id) => {
       if (id === PLACEHOLDER) {
         return;
@@ -70,6 +75,13 @@ export class ExampleCircuitsComboBox extends HBox {
       const preset = CIRCUIT_PRESETS.find((p) => p.id === id);
       if (preset) {
         model.loadCircuit(preset.build(), preset.qubitCount);
+        const nameProperty = strings.names[preset.id];
+        if (nameProperty) {
+          presetLoadedUtterance.alert = StringUtils.fillIn(a11y.responses.presetLoadedPatternStringProperty.value, {
+            name: nameProperty.value,
+          });
+          this.addAccessibleContextResponse(presetLoadedUtterance);
+        }
       }
       selectedProperty.value = PLACEHOLDER;
     });

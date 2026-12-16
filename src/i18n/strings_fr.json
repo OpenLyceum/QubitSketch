@@ -88,11 +88,29 @@
       "undo": "Annuler",
       "redo": "Rétablir",
       "previousStep": "Étape précédente",
+      "previousStepHelpText": "Reculer d’une colonne pour inspecter l’état quantique intermédiaire.",
       "nextStep": "Étape suivante",
+      "nextStepHelpText": "Avancer d’une colonne en mode inspection.",
+      "liveHelpText": "Quitter le mode inspection et revenir à la sortie complète du circuit.",
       "slot": "Qubit {{qubit}}, étape {{step}}",
+      "slotHelpText": "Activer pour placer la porte ou l’outil sélectionné ici, ou ouvrir le curseur d’angle d’une porte de rotation.",
       "blochSphere": "Sphère de Bloch — faites glisser pour faire tourner l'état du qubit",
+      "blochSphereHelpText": "Faites glisser ou utilisez les touches fléchées pour faire pivoter la vue 3D de la sphère de Bloch.",
+      "examplesHelpText": "Charger un circuit d’exemple prédéfini tel qu’un état de Bell, la téléportation ou la recherche de Grover.",
+      "angleHelpText": "Régler l’angle de rotation de la porte Rx, Ry ou Rz sélectionnée.",
+      "measureHelpText": "Échantillonner un résultat de mesure selon la distribution de probabilités actuelle.",
+      "clearShotsHelpText": "Effacer l’histogramme des mesures enregistrées.",
       "resetAll": "Tout réinitialiser",
-      "openQasm": "Importer et exporter OpenQASM"
+      "openQasm": "Importer et exporter OpenQASM",
+      "openQasmHelpText": "Ouvrir la boîte de dialogue pour exporter ou importer le circuit au format OpenQASM 2.0."
+    },
+    "responses": {
+      "circuitUpdated": "Circuit mis à jour ; vecteur d’état et probabilités recalculés.",
+      "presetLoadedPattern": "Circuit d’exemple chargé : {{name}}.",
+      "inspectStepPattern": "Inspection de l’état intermédiaire après l’étape {{step}} sur {{depth}}.",
+      "inspectLive": "Retour à la sortie complète du circuit en direct.",
+      "measuredPattern": "Résultat mesuré : {{state}}. Nombre total de tirages : {{total}}.",
+      "shotsCleared": "Histogramme des mesures effacé."
     }
   },
   "preferences": {

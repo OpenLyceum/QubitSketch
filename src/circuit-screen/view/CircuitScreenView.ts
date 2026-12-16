@@ -10,10 +10,12 @@
  *   - Reset All button   — bottom-right corner (PhET convention)
  */
 import { type EmptySelfOptions, optionize } from "scenerystack/phet-core";
+import { StringUtils } from "scenerystack/phetcommon";
 import { Node, Rectangle, Text } from "scenerystack/scenery";
 import { ResetAllButton } from "scenerystack/scenery-phet";
 import { ScreenView, type ScreenViewOptions } from "scenerystack/sim";
 import { FlatAppearanceStrategy, RectangularPushButton } from "scenerystack/sun";
+import { Utterance } from "scenerystack/utterance-queue";
 import { FLAT_RESET_ALL_BUTTON_OPTIONS } from "../../common/QubitSketchButtonOptions.js";
 import { StringManager } from "../../i18n/StringManager.js";
 import QubitSketchColors from "../../QubitSketchColors.js";
@@ -108,7 +110,29 @@ export class CircuitScreenView extends ScreenView {
       disabledColor: QubitSketchColors.buttonDisabledColorProperty,
       buttonAppearanceStrategy: FlatAppearanceStrategy,
     } as const;
-    const a11yControls = StringManager.getInstance().getA11yStrings().controls;
+    const a11y = StringManager.getInstance().getA11yStrings();
+    const a11yControls = a11y.controls;
+    const circuitUpdatedUtterance = new Utterance({ alert: a11y.responses.circuitUpdatedStringProperty });
+    const inspectUtterance = new Utterance();
+    const circuitListener = (): void => {
+      this.addAccessibleContextResponse(circuitUpdatedUtterance);
+    };
+    const inspectListener = (step: number | null): void => {
+      inspectUtterance.alert =
+        step === null
+          ? a11y.responses.inspectLiveStringProperty
+          : StringUtils.fillIn(a11y.responses.inspectStepPatternStringProperty.value, {
+              step,
+              depth: model.circuitDepthProperty.value,
+            });
+      this.addAccessibleContextResponse(inspectUtterance);
+    };
+    model.circuitProperty.lazyLink(circuitListener);
+    model.inspectStepProperty.lazyLink(inspectListener);
+    this.disposeEmitter.addListener(() => {
+      model.circuitProperty.unlink(circuitListener);
+      model.inspectStepProperty.unlink(inspectListener);
+    });
     const undoButton = new RectangularPushButton({
       ...buttonAppearance,
       content: new Text(StringManager.getInstance().getGlyphStrings().undoStringProperty, {
@@ -176,6 +200,7 @@ export class CircuitScreenView extends ScreenView {
       }),
       listener: openQasmDialog,
       accessibleName: a11yControls.openQasmStringProperty,
+      accessibleHelpText: a11yControls.openQasmHelpTextStringProperty,
     });
     qasmButton.right = resetAllButton.left - 16;
     qasmButton.centerY = resetAllButton.centerY;

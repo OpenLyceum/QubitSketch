@@ -88,11 +88,29 @@
       "undo": "Undo",
       "redo": "Redo",
       "previousStep": "Previous step",
+      "previousStepHelpText": "Step backward one column to inspect the intermediate quantum state.",
       "nextStep": "Next step",
+      "nextStepHelpText": "Step forward one column in inspect mode.",
+      "liveHelpText": "Exit inspect mode and return to the full circuit output.",
       "slot": "Qubit {{qubit}}, step {{step}}",
+      "slotHelpText": "Activate to place the selected gate or tool here, or open the angle slider for a rotation gate.",
       "blochSphere": "Bloch sphere — drag to rotate the qubit state",
+      "blochSphereHelpText": "Drag or use arrow keys to rotate the 3D Bloch sphere camera.",
+      "examplesHelpText": "Load a curated preset circuit such as a Bell state, teleportation, or Grover search.",
+      "angleHelpText": "Adjust the rotation angle of the selected Rx, Ry, or Rz gate.",
+      "measureHelpText": "Sample one measurement outcome from the current probability distribution.",
+      "clearShotsHelpText": "Clear the recorded measurement histogram.",
       "resetAll": "Reset All",
-      "openQasm": "OpenQASM import and export"
+      "openQasm": "OpenQASM import and export",
+      "openQasmHelpText": "Open the dialog to export or import the circuit as OpenQASM 2.0."
+    },
+    "responses": {
+      "circuitUpdated": "Circuit updated; statevector and probabilities recalculated.",
+      "presetLoadedPattern": "Loaded example circuit: {{name}}.",
+      "inspectStepPattern": "Inspecting intermediate state after step {{step}} of {{depth}}.",
+      "inspectLive": "Returned to live full-circuit output.",
+      "measuredPattern": "Measured {{state}}. Total shots: {{total}}.",
+      "shotsCleared": "Measurement histogram cleared."
     }
   },
   "preferences": {

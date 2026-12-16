@@ -88,11 +88,29 @@
       "undo": "Deshacer",
       "redo": "Rehacer",
       "previousStep": "Paso anterior",
+      "previousStepHelpText": "Retrocede una columna para inspeccionar el estado cuántico intermedio.",
       "nextStep": "Paso siguiente",
+      "nextStepHelpText": "Avanza una columna en el modo de inspección.",
+      "liveHelpText": "Sale del modo de inspección y vuelve a la salida completa del circuito.",
       "slot": "Cúbit {{qubit}}, paso {{step}}",
+      "slotHelpText": "Activa para colocar aquí la compuerta o herramienta seleccionada, o abrir el control de ángulo de una compuerta de rotación.",
       "blochSphere": "Esfera de Bloch — arrastra para rotar el estado del qubit",
+      "blochSphereHelpText": "Arrastra o usa las teclas de flecha para rotar la vista 3D de la esfera de Bloch.",
+      "examplesHelpText": "Carga un circuito de ejemplo predefinido como un estado de Bell, teletransportación o búsqueda de Grover.",
+      "angleHelpText": "Ajusta el ángulo de rotación de la compuerta Rx, Ry o Rz seleccionada.",
+      "measureHelpText": "Toma una muestra de medición según la distribución de probabilidades actual.",
+      "clearShotsHelpText": "Borra el histograma de mediciones registradas.",
       "resetAll": "Restablecer todo",
-      "openQasm": "Importar y exportar OpenQASM"
+      "openQasm": "Importar y exportar OpenQASM",
+      "openQasmHelpText": "Abre el cuadro de diálogo para exportar o importar el circuito en OpenQASM 2.0."
+    },
+    "responses": {
+      "circuitUpdated": "Circuito actualizado; vector de estado y probabilidades recalculados.",
+      "presetLoadedPattern": "Circuito de ejemplo cargado: {{name}}.",
+      "inspectStepPattern": "Inspeccionando el estado intermedio tras el paso {{step}} de {{depth}}.",
+      "inspectLive": "De vuelta a la salida completa del circuito en vivo.",
+      "measuredPattern": "Medición obtenida: {{state}}. Disparos totales: {{total}}.",
+      "shotsCleared": "Histograma de mediciones borrado."
     }
   },
   "preferences": {

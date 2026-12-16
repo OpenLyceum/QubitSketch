@@ -16,8 +16,10 @@
  */
 import { Property, type ReadOnlyProperty } from "scenerystack/axon";
 import { dotRandom, roundSymmetric } from "scenerystack/dot";
+import { StringUtils } from "scenerystack/phetcommon";
 import { Node, Rectangle, Text } from "scenerystack/scenery";
 import { FlatAppearanceStrategy, RectangularPushButton } from "scenerystack/sun";
+import { Utterance } from "scenerystack/utterance-queue";
 import { StringManager } from "../../i18n/StringManager.js";
 import QubitSketchColors from "../../QubitSketchColors.js";
 import { FONTS } from "../../QubitSketchFonts.js";
@@ -45,6 +47,8 @@ export class MeasurementHistogramNode extends Node {
     super();
 
     const labels = StringManager.getInstance().getButtonLabels();
+    const a11y = StringManager.getInstance().getA11yStrings();
+    const measuredUtterance = new Utterance();
     const shotsProperty = new Property<number[]>(new Array(probabilitiesProperty.value.length).fill(0));
 
     // Any change to the sampled distribution (circuit edit, qubit-count change, inspect scrub)
@@ -55,6 +59,7 @@ export class MeasurementHistogramNode extends Node {
 
     const measureButton = new RectangularPushButton({
       accessibleName: labels.measureStringProperty,
+      accessibleHelpText: a11y.controls.measureHelpTextStringProperty,
       content: new Text(labels.measureStringProperty, {
         font: FONTS.body,
         fill: QubitSketchColors.onGateTextColorProperty,
@@ -66,11 +71,20 @@ export class MeasurementHistogramNode extends Node {
         const next = shotsProperty.value.slice();
         next[idx] = (next[idx] ?? 0) + 1;
         shotsProperty.value = next;
+        const n = roundSymmetric(Math.log2(next.length));
+        const total = next.reduce((a, b) => a + b, 0);
+        measuredUtterance.alert = StringUtils.fillIn(a11y.responses.measuredPatternStringProperty.value, {
+          state: ketLabel(idx, n),
+          total,
+        });
+        this.addAccessibleContextResponse(measuredUtterance);
       },
     });
 
     const clearButton = new RectangularPushButton({
       accessibleName: labels.clearShotsStringProperty,
+      accessibleHelpText: a11y.controls.clearShotsHelpTextStringProperty,
+      accessibleContextResponse: a11y.responses.shotsClearedStringProperty,
       content: new Text(labels.clearShotsStringProperty, {
         font: FONTS.body,
         fill: QubitSketchColors.onGateTextColorProperty,
