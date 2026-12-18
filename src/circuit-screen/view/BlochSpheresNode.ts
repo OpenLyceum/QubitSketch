@@ -13,8 +13,10 @@
  * the center (shown as a dot), a direct cue that "this qubit alone no longer has
  * a definite state."
  */
+
 import { Multilink, NumberProperty, PatternStringProperty, type ReadOnlyProperty } from "scenerystack/axon";
 import type { Vector3 } from "scenerystack/dot";
+import { Shape } from "scenerystack/kite";
 import { Circle, Node, Rectangle, RichDragListener, Text } from "scenerystack/scenery";
 import { StringManager } from "../../i18n/StringManager.js";
 import QubitSketchColors from "../../QubitSketchColors.js";
@@ -78,6 +80,7 @@ export class BlochSpheresNode extends Node {
       cursor: "pointer",
       tagName: "div",
       focusable: true,
+      focusHighlight: Shape.circle(0, 0, BIG_RADIUS + 5),
       accessibleName: StringManager.getInstance().getA11yStrings().controls.blochSphereStringProperty,
       accessibleHelpText: StringManager.getInstance().getA11yStrings().controls.blochSphereHelpTextStringProperty,
     });
