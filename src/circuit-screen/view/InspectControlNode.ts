@@ -24,7 +24,7 @@ export class InspectControlNode extends HBox {
   public constructor(model: QubitSketchModel) {
     const { inspectStepProperty: stepProperty, circuitDepthProperty: depthProperty } = model;
     const strings = StringManager.getInstance().getInspectStrings();
-    const a11yControls = StringManager.getInstance().getA11yStrings().controls;
+    const a11yControls = StringManager.getInstance().getCircuitA11yStrings().controls;
 
     // The column the readout/playhead currently sits at: the cursor, or the full depth when live.
     const shownColumn = (): number => stepProperty.value ?? depthProperty.value;

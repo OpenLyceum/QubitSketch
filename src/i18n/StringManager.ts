@@ -1,9 +1,33 @@
 /**
  * StringManager.ts
  *
- * Centralizes all localized string access for QubitSketch.
- * Strings update automatically when the user switches locale in Preferences.
+ * Centralizes all localized string access for the simulation.
+ *
+ * Strings are loaded from JSON files per locale and wrapped in reactive
+ * Property objects by SceneryStack. When the user switches language in the
+ * Preferences dialog, all StringProperties update automatically.
+ *
+ * ── How to add a locale ───────────────────────────────────────────────────────
+ * 1. Create src/i18n/strings_XX.json with the same keys as strings_en.json
+ * 2. Import it below and add `XX: stringsXX` to the locale map
+ * 3. Add "XX" to `availableLocales` in src/init.ts
+ *
+ * ── How to add a string ───────────────────────────────────────────────────────
+ * 1. Add the key + English value to strings_en.json
+ * 2. Add the same key + translated value to ALL other locale files
+ *    (TypeScript will show an error here if any locale is missing a key)
+ * 3. Expose the new StringProperty via a new getter method below
+ *
+ * ── JSON and getter layout (fleet standard, see Baton CONVENTIONS.md §4) ──────
+ * Top-level keys, in order: "title", "screens", domain groups, "a11y", "preferences".
+ * Accessibility text is nested per screen: "a11y.<screenKey>" matches "screens.<screenKey>";
+ * text shared by several screens goes in "a11y.common".
+ * Getters: getTitleStringProperty, getScreenNames, getA11yStrings (whole a11y tree),
+ * get<Screen>A11yStrings (one screen), getPreferences, and get<Group>Strings for every
+ * other top-level group. Fill {{placeholders}} with PatternStringProperty or
+ * StringUtils.fillIn, never String.replace.
  */
+
 import type { ReadOnlyProperty } from "scenerystack/axon";
 import { LocalizedString } from "scenerystack/chipper";
 import type { SelectedTool } from "../common/model/GateType.js";
@@ -33,7 +57,9 @@ const stringProperties = LocalizedString.getNestedStringProperties({
 export class StringManager {
   private static instance: StringManager | null = null;
 
-  private constructor() {}
+  private constructor() {
+    // Private — obtain via getInstance()
+  }
 
   public static getInstance(): StringManager {
     if (StringManager.instance === null) {
@@ -53,6 +79,11 @@ export class StringManager {
    */
   public getA11yStrings() {
     return stringProperties.a11y;
+  }
+
+  /** The `a11y.circuit` group: summary, current details, controls and responses for the Circuit screen. */
+  public getCircuitA11yStrings() {
+    return stringProperties.a11y.circuit;
   }
 
   /** Language-independent "q{{index}}" caption for a Bloch sphere. */
@@ -88,7 +119,7 @@ export class StringManager {
   }
 
   /** Titles for the four simulation displays. */
-  public getDisplayTitles(): {
+  public getDisplayStrings(): {
     readonly probabilitiesStringProperty: ReadOnlyProperty<string>;
     readonly amplitudesStringProperty: ReadOnlyProperty<string>;
     readonly blochStringProperty: ReadOnlyProperty<string>;
@@ -103,7 +134,7 @@ export class StringManager {
   }
 
   /** Column headers for the amplitude table. */
-  public getTableHeaders(): {
+  public getTableStrings(): {
     readonly stateStringProperty: ReadOnlyProperty<string>;
     readonly amplitudeStringProperty: ReadOnlyProperty<string>;
     readonly magnitudeStringProperty: ReadOnlyProperty<string>;
@@ -118,7 +149,7 @@ export class StringManager {
   }
 
   /** Labels for the measurement buttons. */
-  public getButtonLabels(): {
+  public getButtonStrings(): {
     readonly measureStringProperty: ReadOnlyProperty<string>;
     readonly clearShotsStringProperty: ReadOnlyProperty<string>;
   } {
@@ -209,7 +240,7 @@ export class StringManager {
   }
 
   /** One-line descriptions for each palette tool, keyed by {@link SelectedTool}. */
-  public getToolDescriptions(): Record<SelectedTool, ReadOnlyProperty<string>> {
+  public getDescriptionStrings(): Record<SelectedTool, ReadOnlyProperty<string>> {
     const d = stringProperties.descriptions;
     return {
       H: d.HStringProperty,

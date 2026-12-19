@@ -81,8 +81,9 @@ export class BlochSpheresNode extends Node {
       tagName: "div",
       focusable: true,
       focusHighlight: Shape.circle(0, 0, BIG_RADIUS + 5),
-      accessibleName: StringManager.getInstance().getA11yStrings().controls.blochSphereStringProperty,
-      accessibleHelpText: StringManager.getInstance().getA11yStrings().controls.blochSphereHelpTextStringProperty,
+      accessibleName: StringManager.getInstance().getCircuitA11yStrings().controls.blochSphereStringProperty,
+      accessibleHelpText:
+        StringManager.getInstance().getCircuitA11yStrings().controls.blochSphereHelpTextStringProperty,
     });
     const rotateCamera = (delta: { x: number; y: number }): void => {
       this.azimuthProperty.value += delta.x * ROTATE_SPEED;

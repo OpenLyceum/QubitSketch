@@ -19,7 +19,7 @@ export class QubitSketchKeyboardHelpContent extends TwoColumnKeyboardHelpContent
   public constructor() {
     // The large Bloch sphere is a keyboard drag (RichDragListener in BlochSpheresNode).
     const blochDragSection = new MoveDraggableItemsKeyboardHelpSection({
-      headingStringProperty: StringManager.getInstance().getDisplayTitles().blochStringProperty,
+      headingStringProperty: StringManager.getInstance().getDisplayStrings().blochStringProperty,
     });
     const leftSections = [new SliderControlsKeyboardHelpSection(), blochDragSection, new ComboBoxKeyboardHelpSection()];
     const rightSections = [new BasicActionsKeyboardHelpSection()];

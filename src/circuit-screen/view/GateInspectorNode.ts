@@ -39,7 +39,7 @@ export class GateInspectorNode extends Panel {
 
     const slider = new HSlider(angleProperty, new Range(0, TWO_PI), {
       accessibleName: angleStringProperty,
-      accessibleHelpText: StringManager.getInstance().getA11yStrings().controls.angleHelpTextStringProperty,
+      accessibleHelpText: StringManager.getInstance().getCircuitA11yStrings().controls.angleHelpTextStringProperty,
       trackSize: new Dimension2(300, 4),
       thumbSize: new Dimension2(14, 26),
       majorTickLength: 18,

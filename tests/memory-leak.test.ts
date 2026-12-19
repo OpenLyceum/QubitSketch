@@ -108,7 +108,7 @@ describeDisposalLeaks([
 // GatePalettePanel builds a new MatrixTooltipNode on every palette hover and disposes it on exit
 // (or on the next hover). The tooltip's description Text links to a localized string Property
 // that outlives the panel, so a tooltip whose content is not disposed stays reachable from it.
-const descriptions = StringManager.getInstance().getToolDescriptions();
+const descriptions = StringManager.getInstance().getDescriptionStrings();
 
 describeDisposalLeaks([
   {

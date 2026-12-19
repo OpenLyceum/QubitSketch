@@ -46,8 +46,8 @@ export class MeasurementHistogramNode extends Node {
   public constructor(probabilitiesProperty: ReadOnlyProperty<number[]>, width: number, boxHeight: number) {
     super();
 
-    const labels = StringManager.getInstance().getButtonLabels();
-    const a11y = StringManager.getInstance().getA11yStrings();
+    const labels = StringManager.getInstance().getButtonStrings();
+    const a11y = StringManager.getInstance().getCircuitA11yStrings();
     const measuredUtterance = new Utterance();
     const shotsProperty = new Property<number[]>(new Array(probabilitiesProperty.value.length).fill(0));
 

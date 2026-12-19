@@ -110,7 +110,7 @@ export class CircuitScreenView extends ScreenView {
       disabledColor: QubitSketchColors.buttonDisabledColorProperty,
       buttonAppearanceStrategy: FlatAppearanceStrategy,
     } as const;
-    const a11y = StringManager.getInstance().getA11yStrings();
+    const a11y = StringManager.getInstance().getCircuitA11yStrings();
     const a11yControls = a11y.controls;
     const circuitUpdatedUtterance = new Utterance({ alert: a11y.responses.circuitUpdatedStringProperty });
     const inspectUtterance = new Utterance();
