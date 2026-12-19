@@ -138,13 +138,13 @@ export class CircuitCanvas extends Node {
           cursor: "pointer",
           tagName: "button",
           accessibleName: new PatternStringProperty(
-            StringManager.getInstance().getA11yStrings().controls.slotStringProperty,
+            StringManager.getInstance().getCircuitA11yStrings().controls.slotStringProperty,
             {
               qubit: q,
               step: s + 1,
             },
           ),
-          accessibleHelpText: StringManager.getInstance().getA11yStrings().controls.slotHelpTextStringProperty,
+          accessibleHelpText: StringManager.getInstance().getCircuitA11yStrings().controls.slotHelpTextStringProperty,
         });
         rowNode.addChild(slot);
         nodeRow.push(null);

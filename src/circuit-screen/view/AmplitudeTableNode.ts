@@ -30,7 +30,7 @@ export class AmplitudeTableNode extends Node {
     const colMagnitude = roundSymmetric(width * 0.62);
     const colPhase = roundSymmetric(width * 0.84);
 
-    const headers = StringManager.getInstance().getTableHeaders();
+    const headers = StringManager.getInstance().getTableStrings();
     const headerFont = "bold 10px monospace";
 
     const headerRow = new Node({ pickable: false });

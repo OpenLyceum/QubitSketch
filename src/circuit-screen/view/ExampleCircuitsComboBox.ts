@@ -41,7 +41,7 @@ export class ExampleCircuitsComboBox extends HBox {
       }
     }
 
-    const a11y = StringManager.getInstance().getA11yStrings();
+    const a11y = StringManager.getInstance().getCircuitA11yStrings();
     const comboBox = new ComboBox(selectedProperty, items, listParent, {
       buttonFill: QubitSketchColors.slotBackgroundColorProperty,
       buttonStroke: QubitSketchColors.panelBorderColorProperty,

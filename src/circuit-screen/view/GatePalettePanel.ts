@@ -86,7 +86,7 @@ export class GatePalettePanel extends Node {
     const buttonEntries: ButtonEntry[] = [];
 
     // Hover tooltips (shown in the overlay layer, so they float above the circuit).
-    const descriptions = StringManager.getInstance().getToolDescriptions();
+    const descriptions = StringManager.getInstance().getDescriptionStrings();
     const overlayLayer = dragContext?.overlayLayer;
     let activeTooltip: Node | null = null;
     const hideTooltip = (): void => {

@@ -16,7 +16,7 @@ import type { QubitSketchModel } from "../model/QubitSketchModel.js";
 
 export class CircuitScreenSummaryContent extends ScreenSummaryContent {
   public constructor(model: QubitSketchModel) {
-    const a11y = StringManager.getInstance().getA11yStrings();
+    const a11y = StringManager.getInstance().getCircuitA11yStrings();
 
     const currentDetailsProperty = new DerivedProperty(
       [a11y.currentDetailsStringProperty, model.qubitCountProperty],

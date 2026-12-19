@@ -30,7 +30,7 @@ const MEASUREMENT_BOX_HEIGHT = 84;
 export class SimulationPanel extends Panel {
   public constructor(model: QubitSketchModel) {
     const strings = StringManager.getInstance();
-    const titles = strings.getDisplayTitles();
+    const titles = strings.getDisplayStrings();
 
     const content = new VBox({
       align: "left",
