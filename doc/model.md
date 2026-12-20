@@ -1,96 +1,72 @@
-# Model - QubitSketch
+# QubitSketch — Model
 
-This document describes the model (the underlying physics, math, and behavior) for the simulation,
-in terms appropriate for an educator. It is the companion to
-[implementation-notes.md](./implementation-notes.md), which targets developers.
+The circuit and its readouts describe the same quantum register. See the
+[implementation notes](implementation-notes.md) for how the editor enforces the gate rules.
 
 ## Overview
 
-QubitSketch is a **quantum-circuit builder and statevector simulator**. Students place gates on a grid
-of qubit wires and watch the **statevector**, **measurement probabilities**, **Bloch-sphere reduced
-states**, and (optionally) a sampled **measurement histogram** update live. It is a pedagogical tool
-inspired by Craig Gidney's *Quirk*, focused on superposition, entanglement, interference, and how
-unitary gates transform a multi-qubit register.
+On the circuit screen, place gates on 1–5 wires (initially 3) in up to 8 columns.
+The probability bars, complex amplitudes and individual Bloch spheres show the result.
+Inspect stops after a chosen number of columns, including zero for the input state.
+Live returns to the end of the circuit. Measure adds one sample to a histogram of the
+displayed state.
 
-The key ideas a student should take away:
+## Reading the register
 
-- A register of *n* qubits is described by **2ⁿ complex amplitudes**; the state must stay **normalized**
-  (total probability 1).
-- Each gate column applies a **unitary** transformation; composing gates is matrix multiplication
-  applied column-by-column from left to right.
-- **Controlled gates** (• on |1⟩, ◦ on |0⟩) act on one target only when all control conditions match;
-  CNOT and Toffoli (CCX) are built from control dots plus a target gate.
-- **Entanglement** shows up when a single-qubit Bloch vector has length **less than 1** — the qubit
-  cannot be described by a pure state alone.
-- The **Measure** tool samples outcomes from |αₖ|² but does **not** collapse the simulated state
-  mid-circuit (inspect mode scrubs columns without changing the stored circuit).
+The initial state is $|0\ldots0\rangle$. For $n$ visible wires the state is
 
-## Quantities and units
+$$
+|\psi\rangle = \sum_{k=0}^{2^n-1}\alpha_k |k\rangle,\qquad
+p_k=|\alpha_k|^2,\qquad \sum_k p_k=1.
+$$
 
-These are dimensionless quantum-mechanical quantities (ħ = 1 convention).
+Wire 0 is the rightmost digit of a displayed ket and contributes 1 to the index when
+set. For example, applying X to wire 0 of the initial three-wire register gives
+$|001\rangle$. Hiding a wire removes its operations from the calculation. Showing it
+again restores them, including any controls on that wire.
 
-| Quantity | Symbol | Notes |
-|---|---|---|
-| Number of qubits | n | 1–5 wires; state dimension 2ⁿ |
-| Statevector | \|ψ⟩ | Unit-norm vector in ℂ^(2ⁿ) |
-| Basis index | k | 0 … 2ⁿ−1; bit q set iff (k >> q) & 1 |
-| Amplitude | αₖ | Complex; magnitude and phase displayed |
-| Probability | pₖ = \|αₖ\|² | Born rule; Σ pₖ = 1 |
-| Gate / column | U | Unitary on one or more wires per column rules |
-| Bloch vector | (⟨X⟩, ⟨Y⟩, ⟨Z⟩) | Reduced one-qubit state; length ≤ 1 |
-| Rotation angle | θ | Radians for Rx, Ry, Rz parametrized gates |
+## Gates and columns
 
-**Display endianness:** qubit 0 is the **least significant bit** in the basis index, but kets are
-shown in **big-endian** notation |q_{n−1}…q_0⟩ to match textbook bra-ket ordering.
+Columns act from left to right. Each replaces $|\psi\rangle$ by $U|\psi\rangle$.
 
-## Governing equations
+- Independent gates on different wires in a column commute. The fixed gates are H,
+  X, Y, Z, S, T, S†, T† and √X. S and T multiply the amplitude for the target's
+  $|1\rangle$ component by $i$ and $e^{i\pi/4}$ respectively. Their daggers reverse those phases.
+- Rotations use $R_A(\theta)=\cos(\theta/2)I-i\sin(\theta/2)A$ for $A=X,Y,Z$.
+  The inspector spans 0–360° and a new rotation starts at 90° ($\pi/2$ radians).
+- A filled control requires 1 and an open control requires 0. The single target acts
+  only where all conditions hold. X with one filled control gives CNOT, with two it
+  gives Toffoli. Controls without a visible target leave the state unchanged.
+- Two SWAP marks exchange the wires and occupy the column alone. A lone mark has no
+  effect. Controlled SWAP is unavailable.
 
-**Initialization.** The circuit starts in |0…0⟩ (α_0 = 1, all other amplitudes 0).
+## Bloch spheres and measurement
 
-**Column evolution.** For each column (step) from left to right, the engine applies:
+For a particular wire, pair amplitudes $a,b$ with identical other bits and target
+bits 0 and 1 respectively. The Bloch vector sums these contributions over all pairs,
 
-```
-|ψ'⟩ = U_column · |ψ⟩
-```
+$$
+(\langle X\rangle,\langle Y\rangle,\langle Z\rangle)
+=\sum_{\rm pairs}(2\operatorname{Re}(a^*b),2\operatorname{Im}(a^*b),|a|^2-|b|^2).
+$$
 
-Column semantics (v1):
+Because the whole register is pure, a vector strictly shorter than unity indicates
+entanglement with the rest of the register. In the Bell state
+$(|00\rangle+|11\rangle)/\sqrt 2$ both vectors vanish, yet the two bits always agree.
 
-- **Single-qubit gates** (H, X, Y, Z, S, T, √X, Rx/Ry/Rz, …) on independent targets commute and
-  are all applied when no controls are present.
-- **Controls:** one gate-bearing wire is the **target**; all • (on) and ◦ (off) conditions must
-  match. Example: CNOT = X target + one • control; Toffoli = X target + two • controls.
-- **SWAP:** exactly two ✕ endpoints in a column with **no** controls exchanges those wires.
-- Controlled-SWAP (Fredkin) and 3+ swap markers in one column are **not** supported (no-op).
-
-**Controlled single-qubit apply** (conceptually): for each basis pair differing only at the target bit,
-if control bits match, rotate amplitudes by the 2×2 gate matrix; otherwise leave them unchanged.
-
-**Measurement display.** Probabilities pₖ = |αₖ|² are exact from the statevector. The histogram **samples**
-a basis outcome from the **displayed** distribution (the inspect-mode prefix state when inspect is active);
-it is pedagogical, not a mid-circuit projection of |ψ⟩. The tally clears automatically whenever that
-distribution changes (circuit edit, qubit-count change, or inspect scrub), so it never mixes shots from
-different circuits.
-
-**Inspect mode.** `inspectStep = k` shows the state after the first *k* columns without editing the
-circuit or undo history.
+Measure samples an entire bit string with probability $p_k$. Repeated shots leave
+the state intact. Editing, changing the wire count or moving the inspect cursor
+recomputes the probabilities and clears the tally.
 
 ## Simplifications and assumptions
 
-- **Ideal, noiseless** unitary gates; no decoherence, gate error, or readout error.
-- **Pure-state CPU statevector** — exact but exponential in n; capped at **5 qubits** (32 amplitudes).
-- **Global phase** is unobservable and not emphasized in the UI.
-- **One controlled target per column** when controls are present. Every column is one of three shapes:
-  independent single-qubit gates, a single controlled operation, or a single SWAP pair. This is enforced
-  everywhere a circuit can come from — the editor refuses such placements (including ones that would
-  only misbehave later, once a hidden wire is shown again), and a shared `#circuit=` link or QASM
-  program describing an unsupported column is rejected rather than loaded. So a gate you can see is
-  always a gate that acts.
-- OpenQASM import/export covers a **teaching subset** (see QASM dialog); not full OpenQASM 3.
+The calculation uses up to 32 complex amplitudes and ideal unitary gates. It omits
+decoherence, gate and detector errors, and collapse during the circuit. A common
+phase can change the displayed amplitudes without changing any probability or
+Bloch vector. The OpenQASM 2.0 subset ignores measurement instructions on import
+and can omit unsupported controlled operations on export.
 
 ## References
 
-- M. A. Nielsen & I. L. Chuang, *Quantum Computation and Quantum Information*, Ch. 1–2 (qubits,
-  gates, measurement, entanglement).
-- Craig Gidney, *Quirk* quantum circuit simulator (design inspiration; local checkout: `../Baseline/Qubit/Quirk`
-  only).
-- Standard gate definitions: Pauli X/Y/Z, Hadamard, phase gates, Rx(θ) = exp(−iθX/2), etc.
+- M. A. Nielsen and I. L. Chuang, *Quantum Computation and Quantum Information*, chapters 1–2.
+- Craig Gidney, [Quirk](https://github.com/Strilanc/Quirk), the inspiration for the circuit editor.

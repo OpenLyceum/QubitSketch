@@ -1,116 +1,71 @@
-# Implementation Notes - QubitSketch
+# QubitSketch — Implementation Notes
 
-Developer-facing notes on the architecture. The quantum mechanics is documented for educators in
-[model.md](./model.md).
+See the [model](model.md) for gate conventions and how to read the Bloch vectors.
 
-## Architecture Overview
+## Architecture
 
-QubitSketch is a single-screen SceneryStack sim with a CPU-only statevector engine (no WebGL). The
-code separates into:
+`CircuitScreen` constructs `QubitSketchModel` and attaches URL synchronization.
+`CircuitScreenView` connects the palette and `CircuitCanvas` to the model, and
+`SimulationPanel` consumes its derived state. Grid dimensions and the `CircuitCell`
+union live in `src/common/model/GateType.ts`. Simulation and editing live in
+`src/circuit-screen/model/`.
 
-```
-src/common/model/
-  └─ GateType.ts               CircuitCell discriminated union, MAX_QUBITS, NUM_STEPS
-
-src/circuit-screen/model/
-  ├─ QuantumSimulator.ts       pure math: simulate(), applyControlledGate(), computeBlochVectors()
-  ├─ GateMatrices.ts           2×2 unitaries, rotationMatrix(axis, θ)
-  ├─ CircuitGrid.ts            Grid type, bounds-safe reads, immutable edit, column classifier
-  ├─ ColumnRules.ts            shared "does the simulator apply this column in full?" predicate
-  ├─ QubitSketchModel.ts       grid, undo/redo, inspect step, DerivedProperty outputs
-  ├─ CircuitSerializer.ts      compact URL hash encoding (narrows decoded rows before parsing)
-  ├─ CircuitUrlSync.ts         #circuit=… load/save on hash change
-  ├─ QasmSerializer.ts         OpenQASM 2.0 teaching subset — barrel over:
-  │    QasmExport.ts (circuit → QASM), QasmImport.ts (QASM → circuit, typed Map reverse maps),
-  │    QasmMappings.ts (gate-name maps), QasmAngle.ts (angle format/parse)
-  └─ CircuitPresets.ts         example circuits
-
-src/circuit-screen/view/
-  ├─ CircuitScreenView.ts      palette + canvas + simulation panel + QASM dialog
-  ├─ CircuitCanvas.ts          grid, connectors, click/drag + keyboard-accessible slot buttons
-  ├─ GatePalettePanel.ts       tool selection (pointer + Enter/Space), drag-to-place (dispose required)
-  ├─ MatrixTooltipNode.ts      gate matrix tooltip on palette hover (disposes content subtree)
-  ├─ SimulationPanel.ts        probabilities, amplitudes, Bloch, histogram
-  ├─ BlochSpheresNode / BlochSphereNode / MeasurementHistogramNode
-  ├─ InspectControlNode.ts     ◀ / ▶ / Live scrub of inspectStepProperty
-  ├─ CircuitScreenSummaryContent.ts, QubitSketchKeyboardHelpContent.ts
-  └─ QasmDialog.ts, GateInspectorNode.ts, ExampleCircuitsComboBox.ts
-
-src/QubitSketchConstants.ts    layout margins, control sizes
-src/QubitSketchColors.ts       ProfileColorProperty + gate colors
-src/QubitSketchFonts.ts        shared typography
-src/preferences/               qubit count default, query parameters (?qubits, #circuit)
-```
-
-Data flows Model → View through AXON `Property` objects; `QuantumSimulator` imports only `dot`
-(`Complex`, `Vector3`) — no axon/scenery.
+`stateVectorProperty` calls `simulate` in `QuantumSimulator.ts` with the immutable
+grid, visible row count and inspect prefix. At this size recomputing from the zero
+ket is cheap. Each gate updates pairs of amplitudes in place in a fresh vector.
+The target bit selects partners, and a mask and required value test both polarities
+of control. `GateMatrices.ts` supplies the matrices. Probabilities and Bloch vectors
+derive from the result. `MeasurementHistogramNode` owns shot counts and clears them
+on each probability update, including a change of prefix.
 
 ## Key design decisions
 
-- **Derived simulation.** `stateVectorProperty`, `probabilitiesProperty`, and `blochVectorsProperty`
-  are `DerivedProperty` instances recomputing from `circuitProperty`, `qubitCountProperty`, and
-  `inspectStepProperty` — no manual invalidation.
-- **Immutable grid updates.** Each edit replaces the affected row in `circuitProperty`; undo/redo
-  stores cheap `{ circuit, qubitCount }` snapshots (max 100 entries). Slider drags on Rx/Ry/Rz coalesce
-  via `pushHistory(coalesceKey)`.
-- **Inspect is transient.** `inspectStepProperty` is excluded from undo/redo and URL hash; editing the
-  circuit clears inspect back to live final state.
-- **Column semantics in one place.** `applyColumn()` in `QuantumSimulator.ts` is the single authority
-  for control/SWAP/single-qubit rules — keep tests and docs aligned with it.
-- **One legality predicate, three writers.** `ColumnRules.ts` answers "does the simulator apply this
-  column in full?", and every path that can write a grid checks it: the placement guards, the URL
-  deserializer, and the QASM column packer. A grid that fails it would render gates that never act,
-  so `deserialize`/`qasmToCircuit` reject rather than load one. When changing `applyColumn`'s
-  supported shapes, change `isApplicableColumn` in the same commit.
-- **Legality is grid-wide, not visible-only.** The guards scan all `MAX_QUBITS` rows even though the
-  simulator only reads the visible ones. A cell parked on a hidden wire re-enters the simulation when
-  the user grows the wire count, so a column that is legal only while part of it is hidden would then
-  drop a gate. (Choosing `gate` vs `controlledTarget` is separate and *does* use the visible rows —
-  it is cosmetic, since `CircuitCanvas` renders both identically.)
-- **URL sharing & QASM import.** `CircuitUrlSync` serializes the grid to `#circuit=…`; `restoreCircuit()`
-  loads at startup without pushing undo history, and `CircuitSerializer.ts` narrows decoded circuit rows
-  before parsing. `QasmImport.ts` derives typed `Map` reverse lookup tables (`QASM_TO_GATE`,
-  `QASM_CONTROL_TO_GATE`, `QASM_TO_AXIS`, `QASM_CONTROL_TO_AXIS`) from the forward maps in `QasmMappings.ts`,
-  so the two directions stay in sync and prototype-property names (such as `constructor`) are rejected cleanly.
+- **Two row counts matter.** Simulation, inspect depth and the cosmetic choice of
+  `gate` versus `controlledTarget` use visible rows. Placement checks all rows.
+  Otherwise revealing a hidden control could leave a second gate visible but inert.
+- **Column legality must match execution.** Keep `isApplicableColumn` in `ColumnRules.ts`
+  aligned with `applyColumn`. Editing, URL decoding and QASM packing use the shared
+  rules. Controls can wait for a target and a SWAP can wait for its second endpoint.
+  The simulator would use only the first target in an invalid controlled column.
+  Calls to `loadCircuit` and `restoreCircuit` must supply an already valid grid.
+- **Undo stores inputs.** A cell edit replaces its row. The past stack holds up to
+  100 grid and wire-count snapshots. Consecutive angle changes on the same cell
+  share a history key. Inspect is transient and clears on edits and history replay.
+  A refused placement leaves both inspect and history alone.
 
-## Model / view design
+## Sharing and interchange
 
-- Placement rules live in `QubitSketchModel.placeCell()` (toggle same tool, max two SWAP endpoints,
-  auto `controlledTarget` when column has a control).
-- Gate colors/labels: `GATE_COLOR_MAP` / `GATE_LABEL_MAP` in `GateNode.ts` from `QubitSketchColors`.
-- Phase display: `twilightColormap.ts` for amplitude phase; `MatrixTooltipNode` on palette hover.
-- Circuit canvas uses a fixed virtual size (`QubitSketchConstants`); not model-view metres.
-- **Accessibility & keyboard support:** every circuit slot in `CircuitCanvas.ts` is a PDOM `<button>` with a
-  localized `PatternStringProperty` accessible name (`"Qubit {{qubit}}, step {{step}}"`) and a `click`
-  handler so Enter/Space places the active tool; each tool in `GatePalettePanel.ts` also handles `click`
-  (Enter/Space) to select it without starting a pointer drag. Controls (`InspectControlNode`,
-  `MeasurementHistogramNode`, etc.) set explicit `accessibleName` properties; `CircuitScreenSummaryContent`
-  provides the live screen summary and `QubitSketchKeyboardHelpContent` provides keyboard help.
+`?qubits=4` sets a starting preference. A valid `#circuit=` hash restores the grid
+and wire count at startup without adding history. Later external hash changes use
+`loadCircuit` so they can be undone. `CircuitUrlSync.ts` writes with `replaceState`
+to avoid a hash-change loop and removes the hash for an empty grid. Reset clears
+the circuit and history and uses the preference for the wire count.
 
-## Disposal conventions
+`CircuitSerializer.ts` preserves hidden rows. OpenQASM export covers visible rows
+only. `QasmExport.ts` wraps supported open controls in X gates and emits a comment
+for unsupported combinations. `QasmImport.ts` ignores barriers and measurements,
+packs independent operations together and reserves whole columns for controlled
+operations and swaps. Expansion can exceed the eight-column limit. Use the hash
+to preserve the layout. Keep name mappings in `QasmMappings.ts` and expression
+parsing in `QasmAngle.ts`.
 
-`GatePalettePanel` is the primary dynamic view: drag previews, hover tooltips, and
-`selectedToolProperty` links. Each palette hover creates a `MatrixTooltipNode` and disposes it on exit;
-`MatrixTooltipNode.dispose()` explicitly disposes its content subtree so description `Text` nodes do not
-retain links to global localized string Properties. `GatePalettePanel.dispose()` unlinks listeners, disposes
-drag listeners, and depth-first disposes children so global color Properties are not retained. Screen-lifetime
-nodes (canvas, simulation panel) intentionally omit dispose today.
+## Accessibility
+
+Palette tools and slots are buttons. Enter or Space first selects a tool and then
+places it at the named wire and step. Measure announces the sampled outcome.
+Ctrl or Command with Z undoes an edit, with Y or Shift+Z redoes it.
+`CircuitScreenView` registers the shortcut cleanup with its disposal emitter.
+The screen keeps URL sync for its lifetime. Short-lived callers of `attachUrlSync`
+must retain its cleanup function because the window listener captures the model.
 
 ## Testing
 
-Requires Node 26 (`engines.node` and `devEngines.runtime`). `npm test` runs Vitest (`--expose-gc`):
-
-- `tests/quantum-simulator.test.ts` — physics engine (gates, controls, SWAP, Bloch vectors, inspect prefix)
-- `tests/serializers.test.ts` — URL and QASM round-trips, column packing, malformed-input and prototype-key rejection, angle parsing
-- `tests/qubit-sketch-model.test.ts` — placement guards and undo/redo history
-- `tests/column-rules.test.ts` — shared legality predicate and 4000-edit editor fuzz
-- `tests/display-utils.test.ts` — amplitude/phase formatting
-- `tests/memory-leak.test.ts` and `tests/global-listener-leak.test.ts` — WeakRef/GC regression after `GatePalettePanel.dispose()` and repeated palette hover enter/exit cycles (`MatrixTooltipNode` content disposal)
-- `tests/fuzz/fuzz.spec.ts` (`npm run test:fuzz`) — Playwright fuzz smoke
-- `tests/soak/` (`npm run test:soak`) — headless and browser memory-leak soaks
-- `tests/*.node-test.ts` (`npm run test:architecture`), `npm run check:architecture` (dependency-cruiser), and `npm run check:unused` (Knip)
-
-## Multi-screen simulations
-
-Single-screen sim. Upstream Quirk lives at `../Baseline/Qubit/Quirk` (OpenLyceum/Baseline), not part of the shipped
-build.
+- `tests/quantum-simulator.test.ts` checks gate action, controls, SWAP, prefix states
+  and Bloch vectors. `tests/qubit-sketch-model.test.ts` checks editing and history.
+- `tests/column-rules.test.ts` includes hidden-wire regressions and 4,000 edits
+  checked against the full-grid invariant. `tests/serializers.test.ts` checks
+  amplitude round trips, packing, unsupported exports and malformed angles.
+- `tests/display-utils.test.ts` checks numeric formatting. `tests/memory-leak.test.ts`
+  checks palette cleanup, including localized text retained by a hover tooltip.
+  `tests/global-listener-leak.test.ts` separately exercises the keyboard and hash
+  listeners and their cleanup.
