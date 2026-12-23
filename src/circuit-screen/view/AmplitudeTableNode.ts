@@ -6,14 +6,15 @@
  * exposes it — so the difference between, say, |+⟩ and |−⟩ (same probabilities,
  * opposite phase) becomes visible.
  *
- * Row height auto-scales to a fixed box so the panel never overflows the screen.
+ * Row height auto-scales to a fixed box so the panel never overflows the screen;
+ * see DisplayedStates for how larger registers are paged.
  */
 import type { ReadOnlyProperty } from "scenerystack/axon";
-import type { Complex } from "scenerystack/dot";
 import { roundSymmetric, toFixed } from "scenerystack/dot";
 import { Node, Text } from "scenerystack/scenery";
 import { StringManager } from "../../i18n/StringManager.js";
 import QubitSketchColors from "../../QubitSketchColors.js";
+import type { StatePage } from "./DisplayedStates.js";
 import { basisRowFont, formatComplex, formatPhase, ketLabel, NEGLIGIBLE_AMPLITUDE } from "./displayUtils.js";
 
 const MAX_ROW_HEIGHT = 15;
@@ -22,7 +23,7 @@ const COL_STATE = 4;
 const HEADER_HEIGHT = 16;
 
 export class AmplitudeTableNode extends Node {
-  public constructor(stateVectorProperty: ReadOnlyProperty<Complex[]>, width: number, boxHeight: number) {
+  public constructor(pageProperty: ReadOnlyProperty<StatePage>, width: number, boxHeight: number) {
     super();
 
     // Column x-positions scaled to the available width.
@@ -71,18 +72,17 @@ export class AmplitudeTableNode extends Node {
     const body = new Node({ y: HEADER_HEIGHT });
     this.addChild(body);
 
-    stateVectorProperty.link((state) => {
+    pageProperty.link(({ rows, qubitCount }) => {
       body.removeAllChildren();
-      const n = roundSymmetric(Math.log2(state.length));
-      const rowHeight = Math.min(MAX_ROW_HEIGHT, Math.max(1, (boxHeight - HEADER_HEIGHT) / state.length));
+      const rowHeight = Math.min(MAX_ROW_HEIGHT, Math.max(1, (boxHeight - HEADER_HEIGHT) / rows.length));
       const font = basisRowFont(rowHeight);
 
-      for (const [i, amp] of state.entries()) {
+      for (const [i, { index, amplitude: amp }] of rows.entries()) {
         const y = i * rowHeight;
         const negligible = amp.magnitudeSquared < NEGLIGIBLE_AMPLITUDE;
         const fill = negligible ? QubitSketchColors.slotBorderColorProperty : QubitSketchColors.textColorProperty;
 
-        body.addChild(new Text(ketLabel(i, n), { font, fill, left: COL_STATE, centerY: y }));
+        body.addChild(new Text(ketLabel(index, qubitCount), { font, fill, left: COL_STATE, centerY: y }));
         body.addChild(new Text(formatComplex(amp), { font, fill, left: colAmplitude, centerY: y }));
         body.addChild(new Text(toFixed(amp.magnitude, 2), { font, fill, left: colMagnitude, centerY: y }));
         body.addChild(new Text(formatPhase(amp), { font, fill, left: colPhase, centerY: y }));

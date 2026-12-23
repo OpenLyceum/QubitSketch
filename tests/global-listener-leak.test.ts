@@ -62,6 +62,33 @@ describe("undo/redo keyboard shortcut listener", () => {
     expect(undoCount).toBe(1); // listener removed: no further undo
   });
 
+  it("leaves Ctrl+Z to a text field, but not to a slider, and stops while a dialog is open", () => {
+    let undoCount = 0;
+    let circuitActive = true;
+    const dispose = attachUndoRedoKeyboardShortcuts({ undo: () => undoCount++, redo: noop }, () => circuitActive);
+    const pressOn = (element: HTMLElement): KeyboardEvent => {
+      document.body.appendChild(element);
+      const event = new KeyboardEvent("keydown", { key: "z", ctrlKey: true, cancelable: true, bubbles: true });
+      element.dispatchEvent(event);
+      element.remove();
+      return event;
+    };
+
+    expect(pressOn(document.createElement("textarea")).defaultPrevented).toBe(false);
+    pressOn(document.createElement("input"));
+    expect(undoCount).toBe(0);
+
+    const slider = document.createElement("input");
+    slider.type = "range";
+    expect(pressOn(slider).defaultPrevented).toBe(true);
+    expect(undoCount).toBe(1);
+
+    circuitActive = false;
+    pressCtrlZ();
+    expect(undoCount).toBe(1);
+    dispose();
+  });
+
   it("disposer is idempotent (double call does not throw)", () => {
     const dispose = attachUndoRedoKeyboardShortcuts({ undo: noop, redo: noop });
     dispose();

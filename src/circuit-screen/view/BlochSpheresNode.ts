@@ -2,7 +2,7 @@
  * BlochSpheresNode.ts
  *
  * The Bloch-sphere display: one large, interactive 3D sphere for the focused
- * qubit, plus a row of small thumbnails (one per qubit) you click to focus.
+ * qubit, plus a row of small thumbnails (one per qubit), a radio group that picks the focus.
  *
  * Each sphere is an orthographic 3D projection (see BlochSphereNode). Dragging
  * the large sphere rotates a single shared camera (azimuth + elevation), so the
@@ -17,7 +17,9 @@
 import { Multilink, NumberProperty, PatternStringProperty, type ReadOnlyProperty } from "scenerystack/axon";
 import type { Vector3 } from "scenerystack/dot";
 import { Shape } from "scenerystack/kite";
-import { Circle, Node, Rectangle, RichDragListener, Text } from "scenerystack/scenery";
+import { Circle, HStrut, Node, RichDragListener, Text, VBox } from "scenerystack/scenery";
+import { RectangularRadioButtonGroup } from "scenerystack/sun";
+import { MAX_QUBITS } from "../../common/model/GateType.js";
 import { StringManager } from "../../i18n/StringManager.js";
 import QubitSketchColors from "../../QubitSketchColors.js";
 import { FONTS } from "../../QubitSketchFonts.js";
@@ -25,7 +27,7 @@ import { BlochSphereNode } from "./BlochSphereNode.js";
 
 const BIG_RADIUS = 46;
 const THUMB_RADIUS = 11;
-const THUMB_SPACING = 6;
+const THUMB_SPACING = 2;
 const SECTION_GAP = 6;
 // Initial camera: looking from slightly off-axis and above the equator so all
 // three axes are visible (azimuth ≈ −36°, elevation ≈ 20°).
@@ -50,10 +52,7 @@ export class BlochSpheresNode extends Node {
 
   private readonly bigSphere: BlochSphereNode;
   private readonly bigLabel: Text;
-  private readonly thumbContainer: Node;
-  private readonly qubitIndexPatternProperty: ReadOnlyProperty<string>;
-  private thumbs: Array<{ sphere: BlochSphereNode; ring: Rectangle }> = [];
-  private thumbLabelProperties: Array<{ dispose: () => void }> = [];
+  private readonly thumbs: BlochSphereNode[] = [];
 
   public constructor(
     blochVectorsProperty: ReadOnlyProperty<Vector3[]>,
@@ -63,7 +62,10 @@ export class BlochSpheresNode extends Node {
     super();
     this.blochVectorsProperty = blochVectorsProperty;
     this.availableWidth = width;
-    this.qubitIndexPatternProperty = StringManager.getInstance().getQubitLabelStrings().indexPatternStringProperty;
+    const qubitIndexPatternProperty = StringManager.getInstance().getQubitLabelStrings().indexPatternStringProperty;
+    const a11yControls = StringManager.getInstance().getCircuitA11yStrings().controls;
+    // Keeps the panel section the same width (and the sphere centred) for every qubit count.
+    this.addChild(new HStrut(width));
 
     // ── Large focused sphere ──────────────────────────────────────────────────
     this.bigSphere = new BlochSphereNode({ radius: BIG_RADIUS, detailed: true });
@@ -81,9 +83,8 @@ export class BlochSpheresNode extends Node {
       tagName: "div",
       focusable: true,
       focusHighlight: Shape.circle(0, 0, BIG_RADIUS + 5),
-      accessibleName: StringManager.getInstance().getCircuitA11yStrings().controls.blochSphereStringProperty,
-      accessibleHelpText:
-        StringManager.getInstance().getCircuitA11yStrings().controls.blochSphereHelpTextStringProperty,
+      accessibleName: a11yControls.blochSphereStringProperty,
+      accessibleHelpText: a11yControls.blochSphereHelpTextStringProperty,
     });
     const rotateCamera = (delta: { x: number; y: number }): void => {
       this.azimuthProperty.value += delta.x * ROTATE_SPEED;
@@ -113,7 +114,7 @@ export class BlochSpheresNode extends Node {
 
     // "qN" caption naming the focused qubit. The index is a pattern value so the
     // label is not built by concatenating a localized string.
-    const focusedLabelProperty = new PatternStringProperty(this.qubitIndexPatternProperty, {
+    const focusedLabelProperty = new PatternStringProperty(qubitIndexPatternProperty, {
       index: this.selectedQubitProperty,
     });
     this.bigLabel = new Text(focusedLabelProperty, {
@@ -125,77 +126,64 @@ export class BlochSpheresNode extends Node {
     this.addChild(this.bigLabel);
 
     // ── Thumbnail strip ───────────────────────────────────────────────────────
-    // Set the translation directly (not `top`): the container is still empty here,
-    // so a bounds-relative `top` would resolve against nothing and stack the
-    // thumbnails over the big sphere.
-    this.thumbContainer = new Node();
-    this.thumbContainer.y = this.bigLabel.bottom + SECTION_GAP;
-    this.addChild(this.thumbContainer);
+    const thumbGroup = new RectangularRadioButtonGroup(
+      this.selectedQubitProperty,
+      Array.from({ length: MAX_QUBITS }, (_, q) => ({
+        value: q,
+        createNode: () => {
+          const sphere = new BlochSphereNode({ radius: THUMB_RADIUS });
+          this.thumbs.push(sphere);
+          const label = new Text(new PatternStringProperty(qubitIndexPatternProperty, { index: q }), {
+            font: FONTS.monoTick,
+            fill: QubitSketchColors.textColorProperty,
+          });
+          return new VBox({ spacing: 1, children: [sphere, label] });
+        },
+        options: {
+          accessibleName: new PatternStringProperty(a11yControls.blochSelectorItemPatternStringProperty, { qubit: q }),
+        },
+      })),
+      {
+        orientation: "horizontal",
+        spacing: THUMB_SPACING,
+        accessibleName: a11yControls.blochSelectorStringProperty,
+        radioButtonOptions: {
+          baseColor: QubitSketchColors.panelBackgroundColorProperty,
+          xMargin: 4,
+          yMargin: 2,
+          buttonAppearanceStrategyOptions: {
+            selectedStroke: QubitSketchColors.selectedToolHighlightColorProperty,
+            selectedLineWidth: 2,
+            deselectedStroke: null,
+            deselectedButtonOpacity: 1,
+          },
+          contentAppearanceStrategyOptions: { deselectedContentOpacity: 1 },
+        },
+      },
+    );
+    thumbGroup.top = this.bigLabel.bottom + SECTION_GAP;
+    this.addChild(thumbGroup);
 
-    // Rebuild the strip whenever the qubit count changes…
-    qubitCountProperty.link((count) => this.rebuildThumbnails(count));
-    // …and re-render every sphere whenever the state, focus, or camera changes.
+    qubitCountProperty.link((count) => {
+      // Keep the focus in range when the count shrinks.
+      this.selectedQubitProperty.value = Math.min(this.selectedQubitProperty.value, count - 1);
+      for (let q = 0; q < MAX_QUBITS; q++) {
+        thumbGroup.getButtonForValue(q).visible = q < count;
+      }
+      thumbGroup.centerX = width / 2;
+    });
+    // Re-render every sphere whenever the state, focus, or camera changes.
     Multilink.multilink(
       [blochVectorsProperty, this.selectedQubitProperty, this.azimuthProperty, this.elevationProperty],
       () => this.updateAll(),
     );
   }
 
-  /** (Re)creates one thumbnail per qubit, centred in a row, and re-renders. */
-  private rebuildThumbnails(count: number): void {
-    this.thumbContainer.removeAllChildren();
-    for (const labelProperty of this.thumbLabelProperties) {
-      labelProperty.dispose();
-    }
-    this.thumbLabelProperties = [];
-    this.thumbs = [];
-
-    // Keep the focus in range when the count shrinks.
-    if (this.selectedQubitProperty.value > count - 1) {
-      this.selectedQubitProperty.value = count - 1;
-    }
-
-    // Shrink thumbnails if the default size would overflow the available width.
-    const r = Math.min(THUMB_RADIUS, this.availableWidth / count / 2 - THUMB_SPACING / 2 - 2);
-    const cell = 2 * r + THUMB_SPACING;
-    const rowWidth = count * cell - THUMB_SPACING;
-    const startX = (this.availableWidth - rowWidth) / 2;
-
-    for (let q = 0; q < count; q++) {
-      const cx = startX + q * cell + r;
-      const sphere = new BlochSphereNode({ radius: r });
-      sphere.centerX = cx;
-      sphere.centerY = r;
-
-      const ring = new Rectangle(cx - r - 3, -3, 2 * r + 6, 2 * r + 6, {
-        cornerRadius: 4,
-        stroke: QubitSketchColors.selectedToolHighlightColorProperty,
-        lineWidth: 2,
-        visible: false,
-        pickable: false,
-      });
-      const labelProperty = new PatternStringProperty(this.qubitIndexPatternProperty, { index: q });
-      this.thumbLabelProperties.push(labelProperty);
-      const label = new Text(labelProperty, {
-        font: FONTS.monoTick,
-        fill: QubitSketchColors.textColorProperty,
-        centerX: cx,
-        top: 2 * r + 3,
-        pickable: false,
-      });
-      // Transparent hit disc — clicking focuses this qubit's sphere.
-      const hitArea = new Circle(r, { centerX: cx, centerY: r, fill: "rgba(0,0,0,0)" });
-      const thumb = new Node({ children: [ring, sphere, label, hitArea], cursor: "pointer" });
-      thumb.addInputListener({
-        down: () => {
-          this.selectedQubitProperty.value = q;
-        },
-      });
-
-      this.thumbContainer.addChild(thumb);
-      this.thumbs.push({ sphere, ring });
-    }
-    this.updateAll();
+  /** Restores the initial camera and shows qubit 0. */
+  public reset(): void {
+    this.selectedQubitProperty.reset();
+    this.azimuthProperty.reset();
+    this.elevationProperty.reset();
   }
 
   /** Renders the big sphere and every thumbnail from the current state + camera. */
@@ -208,9 +196,8 @@ export class BlochSpheresNode extends Node {
     this.bigSphere.render(vectors[selected] ?? null, azimuth, elevation);
     this.bigLabel.centerX = this.availableWidth / 2;
 
-    for (const [q, { sphere, ring }] of this.thumbs.entries()) {
+    for (const [q, sphere] of this.thumbs.entries()) {
       sphere.render(vectors[q] ?? null, azimuth, elevation);
-      ring.visible = q === selected;
     }
   }
 }

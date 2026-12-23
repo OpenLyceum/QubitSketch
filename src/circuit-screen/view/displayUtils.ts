@@ -4,7 +4,7 @@
  * Small formatting helpers shared by the simulation display nodes.
  */
 import type { Complex } from "scenerystack/dot";
-import { toFixed } from "scenerystack/dot";
+import { roundSymmetric, toFixed } from "scenerystack/dot";
 import type { Color } from "scenerystack/scenery";
 import { NEUTRAL_PHASE_COLOR } from "../../QubitSketchColors.js";
 import { twilightColor } from "./twilightColormap.js";
@@ -61,7 +61,7 @@ export function ketLabel(i: number, n: number): string {
 /**
  * True minus sign (U+2212). `toFixed` emits an ASCII hyphen, which is narrower than the "+" it
  * alternates with in an amplitude like "0.71+0.00i" — so every sign this module renders goes
- * through {@link toFixedSigned} or uses this constant, never a bare hyphen.
+ * through {@link formatSigned} or uses this constant, never a bare hyphen.
  */
 const MINUS_SIGN = "−";
 
@@ -69,7 +69,7 @@ const MINUS_SIGN = "−";
  * `toFixed` with the ASCII hyphen swapped for a true minus sign. A value that rounds to zero
  * loses its sign entirely, so a tiny negative amplitude reads "0.00" rather than "−0.00".
  */
-function toFixedSigned(value: number, digits: number): string {
+export function formatSigned(value: number, digits: number): string {
   const text = toFixed(value, digits);
   if (/^-0(\.0*)?$/.test(text)) {
     return text.slice(1);
@@ -77,9 +77,23 @@ function toFixedSigned(value: number, digits: number): string {
   return text.replace("-", MINUS_SIGN);
 }
 
+/** An angle (radians) in degrees with at most one decimal, e.g. "90", "22.5" or "−45". */
+export function formatDegrees(radians: number): string {
+  return formatSigned((radians * 180) / Math.PI, 1).replace(/\.0$/, "");
+}
+
+/** Probabilities this close rank as equal, so rounding noise does not reorder the states. */
+const PROBABILITY_TIE = 1e-9;
+
+/** Basis-state indices from most to least likely; equally likely states stay in basis order. */
+export function rankStates(probabilities: readonly number[]): number[] {
+  const rank = (i: number): number => roundSymmetric((probabilities[i] ?? 0) / PROBABILITY_TIE);
+  return probabilities.map((_, i) => i).sort((a, b) => rank(b) - rank(a) || a - b);
+}
+
 /** Formats a complex amplitude as "a+bi" with fixed precision (e.g. "0.71+0.00i"). */
 export function formatComplex(c: Complex, digits = 2): string {
-  const re = toFixedSigned(c.real, digits);
+  const re = formatSigned(c.real, digits);
   const im = toFixed(Math.abs(c.imaginary), digits);
   // Take the sign from the ROUNDED magnitude, so a vanishing imaginary part never reads "−0.00i".
   const negative = c.imaginary < 0 && Number.parseFloat(im) !== 0;
@@ -92,5 +106,5 @@ export function formatPhase(c: Complex, threshold = NEGLIGIBLE_AMPLITUDE): strin
     return "—";
   }
   const deg = (c.phase() * 180) / Math.PI;
-  return `${toFixedSigned(deg, 0)}°`;
+  return `${formatSigned(deg, 0)}°`;
 }

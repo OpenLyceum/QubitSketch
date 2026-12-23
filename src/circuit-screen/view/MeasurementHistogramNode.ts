@@ -14,7 +14,7 @@
  * tally is cleared, so the histogram never mixes shots from different
  * distributions.
  */
-import { Property, type ReadOnlyProperty } from "scenerystack/axon";
+import { DerivedProperty, Multilink, Property, type ReadOnlyProperty } from "scenerystack/axon";
 import { dotRandom, roundSymmetric } from "scenerystack/dot";
 import { StringUtils } from "scenerystack/phetcommon";
 import { Node, Rectangle, Text } from "scenerystack/scenery";
@@ -23,6 +23,8 @@ import { Utterance } from "scenerystack/utterance-queue";
 import { StringManager } from "../../i18n/StringManager.js";
 import QubitSketchColors from "../../QubitSketchColors.js";
 import { FONTS } from "../../QubitSketchFonts.js";
+import type { CircuitDescriber } from "./CircuitDescriber.js";
+import type { StatePage } from "./DisplayedStates.js";
 import { basisRowFont, ketLabel } from "./displayUtils.js";
 
 const MAX_ROW_HEIGHT = 16;
@@ -43,7 +45,13 @@ function sampleOutcome(probabilities: number[]): number {
 }
 
 export class MeasurementHistogramNode extends Node {
-  public constructor(probabilitiesProperty: ReadOnlyProperty<number[]>, width: number, boxHeight: number) {
+  public constructor(
+    probabilitiesProperty: ReadOnlyProperty<number[]>,
+    pageProperty: ReadOnlyProperty<StatePage>,
+    describer: CircuitDescriber,
+    width: number,
+    boxHeight: number,
+  ) {
     super();
 
     const labels = StringManager.getInstance().getButtonStrings();
@@ -100,13 +108,34 @@ export class MeasurementHistogramNode extends Node {
     this.addChild(measureButton);
     this.addChild(clearButton);
 
-    const totalText = new Text("", {
+    const shotsStrings = StringManager.getInstance().getShotsStrings();
+    const totalStringProperty = new DerivedProperty(
+      [
+        shotsProperty,
+        shotsStrings.zeroStringProperty,
+        shotsStrings.singularPatternStringProperty,
+        shotsStrings.pluralPatternStringProperty,
+      ],
+      (shots, zero, singular, plural) => {
+        const count = shots.reduce((a, b) => a + b, 0);
+        return count === 0 ? zero : StringUtils.fillIn(count === 1 ? singular : plural, { count });
+      },
+    );
+    const totalText = new Text(totalStringProperty, {
       font: FONTS.monoCaption,
       fill: QubitSketchColors.textColorProperty,
       left: clearButton.right + 12,
       centerY: measureButton.centerY,
     });
     this.addChild(totalText);
+    this.addChild(
+      new Node({
+        accessibleParagraph: DerivedProperty.deriveAny(
+          [shotsProperty, totalStringProperty, ...describer.stringProperties],
+          () => [totalStringProperty.value, describer.shots(shotsProperty.value)].filter((s) => s !== "").join(": "),
+        ),
+      }),
+    );
 
     const bars = new Node({ y: measureButton.bottom + 8 });
     this.addChild(bars);
@@ -114,21 +143,19 @@ export class MeasurementHistogramNode extends Node {
     const trackLeft = LABEL_WIDTH;
     const trackWidth = width - LABEL_WIDTH - COUNT_WIDTH;
 
-    shotsProperty.link((shots) => {
+    Multilink.multilink([shotsProperty, pageProperty], (shots, { rows, qubitCount }) => {
       bars.removeAllChildren();
       const total = shots.reduce((a, b) => a + b, 0);
-      totalText.string = `${total} shot${total === 1 ? "" : "s"}`;
-      const n = roundSymmetric(Math.log2(shots.length));
-      const rowHeight = Math.min(MAX_ROW_HEIGHT, boxHeight / shots.length);
+      const rowHeight = Math.min(MAX_ROW_HEIGHT, boxHeight / rows.length);
       const font = basisRowFont(rowHeight);
 
-      for (let i = 0; i < shots.length; i++) {
-        const count = shots[i] ?? 0;
+      for (const [i, { index }] of rows.entries()) {
+        const count = shots[index] ?? 0;
         const fraction = total > 0 ? count / total : 0;
         const y = i * rowHeight;
 
         bars.addChild(
-          new Text(ketLabel(i, n), {
+          new Text(ketLabel(index, qubitCount), {
             font,
             fill: QubitSketchColors.textColorProperty,
             right: LABEL_WIDTH - 6,

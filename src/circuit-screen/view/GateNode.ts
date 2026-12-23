@@ -5,11 +5,11 @@
  * with a bold label. Used in both the palette and the circuit grid.
  */
 
-import { roundSymmetric } from "scenerystack/dot";
 import { Node, Rectangle, Text } from "scenerystack/scenery";
 import type { GateType, RotationAxis } from "../../common/model/GateType.js";
 import QubitSketchColors from "../../QubitSketchColors.js";
 import { scaledFont } from "../../QubitSketchFonts.js";
+import { formatDegrees } from "./displayUtils.js";
 
 // Map gate type to its color property
 const GATE_COLOR_MAP = {
@@ -106,7 +106,6 @@ const ROTATION_LABEL_SCALE = 0.34; // font size of the "Rx" axis label
 const ROTATION_LABEL_CENTER_Y_WITH_ANGLE = 0.36; // axis label vertical center when the angle shows
 const ROTATION_ANGLE_SCALE = 0.24; // font size of the "90°" angle readout
 const ROTATION_ANGLE_CENTER_Y = 0.7; // angle readout vertical center
-const HALF_TURN_DEGREES = 180;
 
 /**
  * Visual for a parametrized rotation gate: a colored box with the axis label ("Rx"/"Ry"/"Rz")
@@ -134,9 +133,8 @@ export class RotationGateNode extends Node {
     );
 
     if (showAngle) {
-      const deg = roundSymmetric((theta * HALF_TURN_DEGREES) / Math.PI);
       this.addChild(
-        new Text(`${deg}°`, {
+        new Text(`${formatDegrees(theta)}°`, {
           font: scaledFont(Math.floor(size * ROTATION_ANGLE_SCALE)),
           fill: QubitSketchColors.onGateTextColorProperty,
           centerX: size / 2,

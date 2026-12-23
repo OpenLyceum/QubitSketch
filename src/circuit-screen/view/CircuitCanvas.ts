@@ -3,7 +3,7 @@
  *
  * Renders the quantum circuit grid — qubit labels, horizontal wire lines,
  * and a grid of clickable gate slots. Clicking a slot applies the currently
- * selected tool via model.placeCell().
+ * selected tool via model.activateCell().
  *
  * Cell kinds are rendered as:
  *   gate / controlledTarget — a colored GateNode (the gate letter)
@@ -16,8 +16,9 @@
  *   - SLOT_GAP     — gap between consecutive cells
  *   - WIRE_EXTEND  — how far the wire extends past the last slot
  */
-import { PatternStringProperty } from "scenerystack/axon";
+import { DerivedProperty, PatternStringProperty } from "scenerystack/axon";
 import type { Vector2 } from "scenerystack/dot";
+import { StringUtils } from "scenerystack/phetcommon";
 import { Circle, Line, Node, Rectangle, Text } from "scenerystack/scenery";
 import type { CircuitCell } from "../../common/model/GateType.js";
 import { cellGate, cellsEqual, MAX_QUBITS, NUM_STEPS } from "../../common/model/GateType.js";
@@ -27,6 +28,7 @@ import { FONTS } from "../../QubitSketchFonts.js";
 import type { Grid } from "../model/CircuitGrid.js";
 import { cellAt, classifyColumn, columnHasControl } from "../model/CircuitGrid.js";
 import type { QubitSketchModel } from "../model/QubitSketchModel.js";
+import type { CircuitDescriber } from "./CircuitDescriber.js";
 import { GateNode, RotationGateNode } from "./GateNode.js";
 
 const LABEL_WIDTH = 52;
@@ -66,7 +68,7 @@ export class CircuitCanvas extends Node {
   /** Current inspect cursor (columns applied), or null when not inspecting. */
   private inspectStep: number | null = null;
 
-  public constructor(model: QubitSketchModel) {
+  public constructor(model: QubitSketchModel, describer: CircuitDescriber) {
     super();
 
     this.cellNodes = [];
@@ -137,12 +139,8 @@ export class CircuitCanvas extends Node {
           cornerRadius: 4,
           cursor: "pointer",
           tagName: "button",
-          accessibleName: new PatternStringProperty(
-            StringManager.getInstance().getCircuitA11yStrings().controls.slotStringProperty,
-            {
-              qubit: q,
-              step: s + 1,
-            },
+          accessibleName: DerivedProperty.deriveAny([model.circuitProperty, ...describer.stringProperties], () =>
+            describer.slot(model.circuitProperty.value, q, stepIndex),
           ),
           accessibleHelpText: StringManager.getInstance().getCircuitA11yStrings().controls.slotHelpTextStringProperty,
         });
@@ -158,15 +156,15 @@ export class CircuitCanvas extends Node {
           out: () => {
             slot.fill = QubitSketchColors.slotBackgroundColorProperty;
           },
-          // Keyboard activation mirrors a palette drop, including replacement of rotation gates.
-          click: () => model.placeCell(q, stepIndex),
-          down: () => {
-            // Clicking an existing rotation gate (with any non-eraser tool) opens its angle inspector.
-            const cell = cellAt(model.circuitProperty.value, q, stepIndex);
-            if (cell.kind === "paramGate" && model.selectedToolProperty.value !== "eraser") {
-              model.selectedCellProperty.value = { qubit: q, step: stepIndex };
-            } else {
-              model.placeCell(q, stepIndex);
+          // `click` is the keyboard path (Enter or Space); `down` is mouse and touch.
+          click: () => {
+            model.activateCell(q, stepIndex);
+            this.announceOpenedInspector(model, describer, q, stepIndex);
+          },
+          down: (event) => {
+            // Ignore the right and middle mouse buttons.
+            if (event.canStartPress()) {
+              model.activateCell(q, stepIndex);
             }
           },
         });
@@ -216,6 +214,24 @@ export class CircuitCanvas extends Node {
       this.inspectStep = step;
       this.updateInspectPlayhead(model.qubitCountProperty.value);
     });
+  }
+
+  /** Tells a keyboard user that activating a rotation gate opened its angle slider. */
+  private announceOpenedInspector(
+    model: QubitSketchModel,
+    describer: CircuitDescriber,
+    qubit: number,
+    step: number,
+  ): void {
+    const selected = model.selectedCellProperty.value;
+    if (selected?.qubit === qubit && selected.step === step) {
+      this.addAccessibleContextResponse(
+        StringUtils.fillIn(
+          StringManager.getInstance().getCircuitA11yStrings().responses.angleSliderOpenedPatternStringProperty.value,
+          { gate: describer.cell(cellAt(model.circuitProperty.value, qubit, step)) },
+        ),
+      );
+    }
   }
 
   /** Positions the inspect playhead in the gap just left of column `inspectStep`, or hides it. */

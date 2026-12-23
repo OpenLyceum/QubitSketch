@@ -26,6 +26,20 @@
     "measure": "Medir",
     "clearShots": "Borrar"
   },
+  "shots": {
+    "zero": "0 disparos",
+    "singularPattern": "{{count}} disparo",
+    "pluralPattern": "{{count}} disparos"
+  },
+  "statePager": {
+    "rangePattern": "Puesto {{first}}–{{last}} de {{total}}"
+  },
+  "notices": {
+    "controlledColumn": "Una columna controlada solo admite una compuerta.",
+    "swapColumn": "Un intercambio necesita su propia columna, con exactamente dos marcas.",
+    "hiddenWire": "El conflicto está en un cable oculto. Añade cúbits para verlo.",
+    "invalidLink": "No se pudo leer el circuito de este enlace, así que no se cargó."
+  },
   "tools": {
     "control": "Control"
   },
@@ -43,14 +57,17 @@
     "copy": "Copiar",
     "copied": "¡Copiado!",
     "load": "Cargar",
-    "error": "No se pudo analizar OpenQASM"
+    "error": "No se pudo analizar OpenQASM",
+    "copyFailed": "No se pudo copiar. Selecciona el texto y cópialo a mano.",
+    "omittedSingularPattern": "Se omitió {{count}} operación sin forma en OpenQASM 2.0.",
+    "omittedPluralPattern": "Se omitieron {{count}} operaciones sin forma en OpenQASM 2.0."
   },
   "examples": {
     "label": "Circuitos de ejemplo",
     "choose": "Elige un circuito…",
     "bell": "Estado de Bell (2q)",
     "ghz": "Estado GHZ (3q)",
-    "chsh": "Desigualdad de Bell / CHSH (2q)",
+    "chsh": "Desigualdad de Bell: 1 de 4 ajustes CHSH (2q)",
     "teleport": "Teletransportación (3q)",
     "superdense": "Codificación superdensa (2q)",
     "eraser": "Borrador de elección retardada (2q)",
@@ -93,7 +110,7 @@
         "controlArea": "Los controles eligen una compuerta o herramienta, ajustan el número de cúbits, colocan compuertas en el circuito, deshacen y rehacen, cargan ejemplos, recorren el circuito, y exportan o importan el circuito. Un botón Restablecer todo devuelve la simulación a su estado inicial.",
         "interactionHint": "Elige una compuerta y colócala en la cuadrícula del circuito, luego observa cómo se actualizan el vector de estado y las probabilidades."
       },
-      "currentDetails": "El circuito tiene {{qubits}} cúbits.",
+      "currentDetails": "El circuito tiene {{qubits}}.",
       "controls": {
         "undo": "Deshacer",
         "redo": "Rehacer",
@@ -102,9 +119,9 @@
         "nextStep": "Paso siguiente",
         "nextStepHelpText": "Avanza una columna en el modo de inspección.",
         "liveHelpText": "Sale del modo de inspección y vuelve a la salida completa del circuito.",
-        "slot": "Cúbit {{qubit}}, paso {{step}}",
-        "slotHelpText": "Activa para colocar aquí la compuerta o herramienta seleccionada, o abrir el control de ángulo de una compuerta de rotación.",
-        "blochSphere": "Esfera de Bloch — arrastra para rotar el estado del qubit",
+        "slot": "Cúbit {{qubit}}, paso {{step}}: {{content}}",
+        "slotHelpText": "Activa para colocar aquí la compuerta o herramienta seleccionada, o abrir el control de ángulo de una compuerta de rotación. Usa el borrador para eliminar una compuerta de rotación.",
+        "blochSphere": "Esfera de Bloch del cúbit seleccionado",
         "blochSphereHelpText": "Arrastra o usa las teclas de flecha para rotar la vista 3D de la esfera de Bloch.",
         "examplesHelpText": "Carga un circuito de ejemplo predefinido como un estado de Bell, teletransportación o búsqueda de Grover.",
         "angleHelpText": "Ajusta el ángulo de rotación de la compuerta Rx, Ry o Rz seleccionada.",
@@ -112,15 +129,61 @@
         "clearShotsHelpText": "Borra el histograma de mediciones registradas.",
         "resetAll": "Restablecer todo",
         "openQasm": "Importar y exportar OpenQASM",
-        "openQasmHelpText": "Abre el cuadro de diálogo para exportar o importar el circuito en OpenQASM 2.0."
+        "openQasmHelpText": "Abre el cuadro de diálogo para exportar o importar el circuito en OpenQASM 2.0.",
+        "addQubit": "Añadir un cúbit",
+        "removeQubit": "Quitar un cúbit",
+        "blochSelector": "Cúbit mostrado en la esfera de Bloch grande",
+        "blochSelectorItemPattern": "Cúbit {{qubit}}",
+        "previousStates": "Estados más probables",
+        "nextStates": "Estados menos probables",
+        "statesHelpText": "Las listas de estados muestran ocho estados base a la vez, primero los más probables.",
+        "angleValuePattern": "{{degrees}} grados",
+        "qasmExport": "Programa OpenQASM exportado",
+        "qasmImport": "Programa OpenQASM para importar"
       },
       "responses": {
-        "circuitUpdated": "Circuito actualizado; vector de estado y probabilidades recalculados.",
+        "circuitUpdated": "Circuito actualizado.",
         "presetLoadedPattern": "Circuito de ejemplo cargado: {{name}}.",
         "inspectStepPattern": "Inspeccionando el estado intermedio tras el paso {{step}} de {{depth}}.",
         "inspectLive": "De vuelta a la salida completa del circuito en vivo.",
         "measuredPattern": "Medición obtenida: {{state}}. Disparos totales: {{total}}.",
-        "shotsCleared": "Histograma de mediciones borrado."
+        "shotsCleared": "Histograma de mediciones borrado.",
+        "gatePlacedPattern": "Se colocó {{gate}} en el cúbit {{qubit}}, paso {{step}}.",
+        "angleChangedPattern": "Cúbit {{qubit}}, paso {{step}}: ahora {{gate}}.",
+        "cellClearedPattern": "Se vació el cúbit {{qubit}}, paso {{step}}.",
+        "angleSliderOpenedPattern": "Control de ángulo abierto: {{gate}}."
+      },
+      "cells": {
+        "empty": "vacío",
+        "H": "compuerta de Hadamard",
+        "X": "compuerta X",
+        "Y": "compuerta Y",
+        "Z": "compuerta Z",
+        "S": "compuerta S",
+        "T": "compuerta T",
+        "Sdg": "compuerta S daga",
+        "Tdg": "compuerta T daga",
+        "Vx": "compuerta raíz cuadrada de X",
+        "control": "control",
+        "antiControl": "anticontrol",
+        "swap": "marca de intercambio",
+        "rotationPattern": "rotación R{{axis}} de {{degrees}} grados"
+      },
+      "descriptions": {
+        "noGates": "No hay compuertas colocadas.",
+        "stepPattern": "Paso {{step}}: {{operations}}.",
+        "operationPattern": "{{gate}} en el cúbit {{qubit}}",
+        "controlledPattern": "{{gate}} en el cúbit {{qubit}} si {{controls}}",
+        "onControlPattern": "el cúbit {{qubit}} es 1",
+        "offControlPattern": "el cúbit {{qubit}} es 0",
+        "swapPattern": "intercambio de los cúbits {{first}} y {{second}}",
+        "finalStatePattern": "Estado final: {{states}}.",
+        "inspectedStatePattern": "Estado tras el paso {{step}} de {{depth}}: {{states}}.",
+        "probabilityPattern": "{{state}} {{percent}} %",
+        "moreStatesPattern": "{{count}} más",
+        "amplitudePattern": "{{state}} amplitud {{amplitude}}, magnitud {{magnitude}}, fase {{phase}}",
+        "blochVectorPattern": "Cúbit {{qubit}}: x {{x}}, y {{y}}, z {{z}}, longitud {{length}}",
+        "shotsPattern": "{{state}} {{count}}"
       }
     }
   },

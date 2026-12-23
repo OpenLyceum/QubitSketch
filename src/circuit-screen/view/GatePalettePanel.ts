@@ -65,7 +65,7 @@ const ALL_TOOLS: SelectedTool[] = [
   "eraser",
 ];
 
-type ButtonEntry = { tool: SelectedTool; highlight: Rectangle };
+type ButtonEntry = { tool: SelectedTool; highlight: Rectangle; hitArea: Node };
 
 export class GatePalettePanel extends Node {
   public constructor(model: QubitSketchModel, dragContext?: PaletteDragContext) {
@@ -202,7 +202,7 @@ export class GatePalettePanel extends Node {
             const slot =
               event === null ? null : dropTarget.slotIndexAt(event.pointer.point, model.qubitCountProperty.value);
             if (slot !== null) {
-              model.placeCell(slot.qubit, slot.step);
+              model.dropCell(slot.qubit, slot.step);
             }
             clearPreview();
           },
@@ -216,13 +216,14 @@ export class GatePalettePanel extends Node {
       }
       this.addChild(hitArea);
 
-      buttonEntries.push({ tool, highlight });
+      buttonEntries.push({ tool, highlight, hitArea });
     }
 
     // Keep highlight in sync with the selected tool
     const selectedToolListener = (activeTool: SelectedTool): void => {
       for (const entry of buttonEntries) {
         entry.highlight.visible = entry.tool === activeTool;
+        entry.hitArea.setPDOMAttribute("aria-pressed", entry.tool === activeTool);
       }
     };
     model.selectedToolProperty.link(selectedToolListener);

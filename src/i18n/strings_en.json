@@ -26,6 +26,20 @@
     "measure": "Measure",
     "clearShots": "Clear"
   },
+  "shots": {
+    "zero": "0 shots",
+    "singularPattern": "{{count}} shot",
+    "pluralPattern": "{{count}} shots"
+  },
+  "statePager": {
+    "rangePattern": "Rank {{first}}–{{last}} of {{total}}"
+  },
+  "notices": {
+    "controlledColumn": "A controlled column can hold only one gate.",
+    "swapColumn": "A swap needs a column of its own, with exactly two marks.",
+    "hiddenWire": "The conflict is on a hidden wire. Add qubits to see it.",
+    "invalidLink": "The circuit in this link could not be read, so it was not loaded."
+  },
   "tools": {
     "control": "Control"
   },
@@ -43,14 +57,17 @@
     "copy": "Copy",
     "copied": "Copied!",
     "load": "Load",
-    "error": "Could not parse OpenQASM"
+    "error": "Could not parse OpenQASM",
+    "copyFailed": "Copy failed. Select the text and copy it by hand.",
+    "omittedSingularPattern": "{{count}} operation has no OpenQASM 2.0 form and was left out.",
+    "omittedPluralPattern": "{{count}} operations have no OpenQASM 2.0 form and were left out."
   },
   "examples": {
     "label": "Example Circuits",
     "choose": "Choose a circuit…",
     "bell": "Bell State (2q)",
     "ghz": "GHZ State (3q)",
-    "chsh": "Bell Inequality / CHSH (2q)",
+    "chsh": "Bell Inequality: 1 of 4 CHSH Settings (2q)",
     "teleport": "Teleportation (3q)",
     "superdense": "Superdense Coding (2q)",
     "eraser": "Delayed-Choice Eraser (2q)",
@@ -93,7 +110,7 @@
         "controlArea": "The controls choose a gate or tool, set the number of qubits, place gates on the circuit, undo and redo, load examples, step through the circuit, and export or import the circuit. A Reset All button returns the simulation to its starting state.",
         "interactionHint": "Choose a gate and place it on the circuit grid, then watch the statevector and probabilities update."
       },
-      "currentDetails": "The circuit has {{qubits}} qubits.",
+      "currentDetails": "The circuit has {{qubits}}.",
       "controls": {
         "undo": "Undo",
         "redo": "Redo",
@@ -102,9 +119,9 @@
         "nextStep": "Next step",
         "nextStepHelpText": "Step forward one column in inspect mode.",
         "liveHelpText": "Exit inspect mode and return to the full circuit output.",
-        "slot": "Qubit {{qubit}}, step {{step}}",
-        "slotHelpText": "Activate to place the selected gate or tool here, or open the angle slider for a rotation gate.",
-        "blochSphere": "Bloch sphere — drag to rotate the qubit state",
+        "slot": "Qubit {{qubit}}, step {{step}}: {{content}}",
+        "slotHelpText": "Activate to place the selected gate or tool here, or open the angle slider for a rotation gate. Use the eraser to delete a rotation gate.",
+        "blochSphere": "Bloch sphere of the selected qubit",
         "blochSphereHelpText": "Drag or use arrow keys to rotate the 3D Bloch sphere camera.",
         "examplesHelpText": "Load a curated preset circuit such as a Bell state, teleportation, or Grover search.",
         "angleHelpText": "Adjust the rotation angle of the selected Rx, Ry, or Rz gate.",
@@ -112,15 +129,61 @@
         "clearShotsHelpText": "Clear the recorded measurement histogram.",
         "resetAll": "Reset All",
         "openQasm": "OpenQASM import and export",
-        "openQasmHelpText": "Open the dialog to export or import the circuit as OpenQASM 2.0."
+        "openQasmHelpText": "Open the dialog to export or import the circuit as OpenQASM 2.0.",
+        "addQubit": "Add a qubit",
+        "removeQubit": "Remove a qubit",
+        "blochSelector": "Qubit shown on the large Bloch sphere",
+        "blochSelectorItemPattern": "Qubit {{qubit}}",
+        "previousStates": "More likely states",
+        "nextStates": "Less likely states",
+        "statesHelpText": "The state lists show eight basis states at a time, the most likely first.",
+        "angleValuePattern": "{{degrees}} degrees",
+        "qasmExport": "Exported OpenQASM program",
+        "qasmImport": "OpenQASM program to import"
       },
       "responses": {
-        "circuitUpdated": "Circuit updated; statevector and probabilities recalculated.",
+        "circuitUpdated": "Circuit updated.",
         "presetLoadedPattern": "Loaded example circuit: {{name}}.",
         "inspectStepPattern": "Inspecting intermediate state after step {{step}} of {{depth}}.",
         "inspectLive": "Returned to live full-circuit output.",
         "measuredPattern": "Measured {{state}}. Total shots: {{total}}.",
-        "shotsCleared": "Measurement histogram cleared."
+        "shotsCleared": "Measurement histogram cleared.",
+        "gatePlacedPattern": "Placed {{gate}} on qubit {{qubit}}, step {{step}}.",
+        "angleChangedPattern": "Qubit {{qubit}}, step {{step}} is now {{gate}}.",
+        "cellClearedPattern": "Cleared qubit {{qubit}}, step {{step}}.",
+        "angleSliderOpenedPattern": "Angle slider opened for {{gate}}."
+      },
+      "cells": {
+        "empty": "empty",
+        "H": "Hadamard gate",
+        "X": "X gate",
+        "Y": "Y gate",
+        "Z": "Z gate",
+        "S": "S gate",
+        "T": "T gate",
+        "Sdg": "S dagger gate",
+        "Tdg": "T dagger gate",
+        "Vx": "square root of X gate",
+        "control": "control",
+        "antiControl": "anti-control",
+        "swap": "swap mark",
+        "rotationPattern": "R{{axis}} rotation of {{degrees}} degrees"
+      },
+      "descriptions": {
+        "noGates": "No gates are placed.",
+        "stepPattern": "Step {{step}}: {{operations}}.",
+        "operationPattern": "{{gate}} on qubit {{qubit}}",
+        "controlledPattern": "{{gate}} on qubit {{qubit}} if {{controls}}",
+        "onControlPattern": "qubit {{qubit}} is 1",
+        "offControlPattern": "qubit {{qubit}} is 0",
+        "swapPattern": "swap of qubits {{first}} and {{second}}",
+        "finalStatePattern": "Final state: {{states}}.",
+        "inspectedStatePattern": "State after step {{step}} of {{depth}}: {{states}}.",
+        "probabilityPattern": "{{state}} {{percent}}%",
+        "moreStatesPattern": "{{count}} more",
+        "amplitudePattern": "{{state}} amplitude {{amplitude}}, magnitude {{magnitude}}, phase {{phase}}",
+        "blochVectorPattern": "Qubit {{qubit}}: x {{x}}, y {{y}}, z {{z}}, length {{length}}",
+        "shotsPattern": "{{state}} {{count}}"
       }
     }
   },

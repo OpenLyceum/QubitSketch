@@ -40,11 +40,10 @@ const QubitSketchColors = {
     projector: "#e3f2fd",
   }),
 
-  // Subtle edge for the always-enabled qubit ± boxes (the sun push buttons derive their own
-  // stroke from the base color, so they intentionally don't use this).
-  buttonStrokeColorProperty: new ProfileColorProperty(QubitSketchNamespace, "buttonStroke", {
-    default: "#0e3a6b",
-    projector: "#1565c0",
+  // Message shown above the circuit when an edit is refused or a link cannot be read.
+  noticeTextColorProperty: new ProfileColorProperty(QubitSketchNamespace, "noticeText", {
+    default: "#ffca28",
+    projector: "#b71c1c",
   }),
 
   // Disabled push-button fill. The sun button code defaults this to a near-white light gray

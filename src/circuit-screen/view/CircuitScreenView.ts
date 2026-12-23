@@ -7,7 +7,9 @@
  *   - Gate palette panel — left edge, vertically centered
  *   - Circuit canvas     — center, fills remaining horizontal space
  *   - Qubit count row    — above the circuit (+ / − buttons + count display)
- *   - Reset All button   — bottom-right corner (PhET convention)
+ *   - Notice             — above the example-circuits dropdown, only when there is one
+ *   - Simulation panel   — right edge, full height
+ *   - QASM, Reset All    — bottom right of the circuit area, clear of the panel
  */
 import { type EmptySelfOptions, optionize } from "scenerystack/phet-core";
 import { StringUtils } from "scenerystack/phetcommon";
@@ -21,8 +23,11 @@ import { StringManager } from "../../i18n/StringManager.js";
 import QubitSketchColors from "../../QubitSketchColors.js";
 import { SCREEN_VIEW_MARGIN } from "../../QubitSketchConstants.js";
 import { FONTS } from "../../QubitSketchFonts.js";
+import type { Grid } from "../model/CircuitGrid.js";
 import type { QubitSketchModel } from "../model/QubitSketchModel.js";
 import { CIRCUIT_CANVAS_HEIGHT, CIRCUIT_CANVAS_WIDTH, CircuitCanvas } from "./CircuitCanvas.js";
+import { CircuitDescriber } from "./CircuitDescriber.js";
+import { CircuitNoticeNode } from "./CircuitNoticeNode.js";
 import { CircuitScreenSummaryContent } from "./CircuitScreenSummaryContent.js";
 import { ExampleCircuitsComboBox } from "./ExampleCircuitsComboBox.js";
 import { GateInspectorNode } from "./GateInspectorNode.js";
@@ -36,10 +41,13 @@ import { attachUndoRedoKeyboardShortcuts } from "./undoRedoKeyboardShortcuts.js"
 export type CircuitScreenViewOptions = ScreenViewOptions;
 
 export class CircuitScreenView extends ScreenView {
+  private readonly simulationPanel: SimulationPanel;
+
   public constructor(model: QubitSketchModel, providedOptions?: CircuitScreenViewOptions) {
+    const describer = new CircuitDescriber();
     const options = optionize<CircuitScreenViewOptions, EmptySelfOptions, ScreenViewOptions>()(
       {
-        screenSummaryContent: new CircuitScreenSummaryContent(model),
+        screenSummaryContent: new CircuitScreenSummaryContent(model, describer),
       },
       providedOptions,
     );
@@ -53,7 +61,7 @@ export class CircuitScreenView extends ScreenView {
 
     // ── Circuit canvas ────────────────────────────────────────────────────────
     // Created first so the palette can use it as a drag-and-drop drop target.
-    const circuitCanvas = new CircuitCanvas(model);
+    const circuitCanvas = new CircuitCanvas(model, describer);
 
     // Layer that floating drag previews are added to (kept on top of everything).
     const dragLayer = new Node({ pickable: false });
@@ -74,10 +82,11 @@ export class CircuitScreenView extends ScreenView {
     this.addChild(palette);
 
     // ── Simulation panel (right side) ─────────────────────────────────────────
-    const simulationPanel = new SimulationPanel(model);
+    const simulationPanel = new SimulationPanel(model, describer);
     simulationPanel.right = this.layoutBounds.maxX - SCREEN_VIEW_MARGIN;
     simulationPanel.top = SCREEN_VIEW_MARGIN;
     this.addChild(simulationPanel);
+    this.simulationPanel = simulationPanel;
 
     // ── Qubit count control (above circuit) ───────────────────────────────────
     const qubitControlNode = new QubitCountControl(model);
@@ -101,6 +110,12 @@ export class CircuitScreenView extends ScreenView {
     examplesCombo.bottom = qubitControlNode.top - 8;
     this.addChild(examplesCombo);
 
+    // ── Notice about a refused edit or an unreadable link (above the examples) ─
+    const noticeNode = new CircuitNoticeNode(model, CIRCUIT_CANVAS_WIDTH);
+    noticeNode.left = circuitCanvas.x;
+    noticeNode.bottom = examplesCombo.top - 14;
+    this.addChild(noticeNode);
+
     // ── Undo / redo (next to the qubit-count control) ─────────────────────────
     // Shared styling: a flat (un-gradiented) look, a vivid enabled fill that stands out from
     // the background, and a dark disabled fill so a disabled button stays muted instead of
@@ -112,10 +127,17 @@ export class CircuitScreenView extends ScreenView {
     } as const;
     const a11y = StringManager.getInstance().getCircuitA11yStrings();
     const a11yControls = a11y.controls;
-    const circuitUpdatedUtterance = new Utterance({ alert: a11y.responses.circuitUpdatedStringProperty });
+    const circuitUtterance = new Utterance();
     const inspectUtterance = new Utterance();
-    const circuitListener = (): void => {
-      this.addAccessibleContextResponse(circuitUpdatedUtterance);
+    const circuitListener = (circuit: Grid, previous: Grid | null): void => {
+      if (previous !== null) {
+        circuitUtterance.alert = `${describer.edit(circuit, previous)} ${describer.state(model)}`;
+        this.addAccessibleContextResponse(circuitUtterance);
+      }
+    };
+    const qubitCountListener = (count: number): void => {
+      circuitUtterance.alert = `${describer.size(count)} ${describer.state(model)}`;
+      this.addAccessibleContextResponse(circuitUtterance);
     };
     const inspectListener = (step: number | null): void => {
       inspectUtterance.alert =
@@ -128,9 +150,11 @@ export class CircuitScreenView extends ScreenView {
       this.addAccessibleContextResponse(inspectUtterance);
     };
     model.circuitProperty.lazyLink(circuitListener);
+    model.qubitCountProperty.lazyLink(qubitCountListener);
     model.inspectStepProperty.lazyLink(inspectListener);
     this.disposeEmitter.addListener(() => {
       model.circuitProperty.unlink(circuitListener);
+      model.qubitCountProperty.unlink(qubitCountListener);
       model.inspectStepProperty.unlink(inspectListener);
     });
     const undoButton = new RectangularPushButton({
@@ -169,7 +193,8 @@ export class CircuitScreenView extends ScreenView {
     // Keyboard: Ctrl/Cmd+Z = undo, Ctrl+Y or Ctrl/Cmd+Shift+Z = redo. The shortcut
     // lives on the global `window`, so it must be removed when this view is disposed
     // or `window` would retain the listener (and, through it, the model) forever.
-    this.disposeEmitter.addListener(attachUndoRedoKeyboardShortcuts(model));
+    // Joist hides this view from the PDOM while a dialog is open.
+    this.disposeEmitter.addListener(attachUndoRedoKeyboardShortcuts(model, () => this.pdomVisible));
 
     // ── Rotation-gate angle inspector (below the circuit) ─────────────────────
     const inspector = new GateInspectorNode(model);
@@ -184,13 +209,13 @@ export class CircuitScreenView extends ScreenView {
         model.reset();
         this.reset();
       },
-      right: this.layoutBounds.maxX - SCREEN_VIEW_MARGIN,
+      right: availableRight,
       bottom: this.layoutBounds.maxY - SCREEN_VIEW_MARGIN,
       accessibleName: a11yControls.resetAllStringProperty,
     });
     this.addChild(resetAllButton);
 
-    // ── OpenQASM export/import (bottom-right, left of Reset All) ───────────────
+    // ── OpenQASM export/import (left of Reset All) ───────────────
     const openQasmDialog = createQasmDialogOpener(model);
     const qasmButton = new RectangularPushButton({
       ...buttonAppearance,
@@ -213,19 +238,21 @@ export class CircuitScreenView extends ScreenView {
 
     // ── Accessibility: keyboard / reading traversal order ───────────────────────
     // Deterministic Tab/reading order: tools, qubit count, the circuit grid,
-    // examples, undo/redo, inspect controls, export, and Reset All last.
+    // the angle slider, examples, undo/redo, inspect controls, readouts, export, and Reset All last.
     // ScreenView throws if you set pdomOrder on itself, so use a wrapper Node.
     this.addChild(
       new Node({
         pdomOrder: [
+          noticeNode,
           palette,
           qubitControlNode,
           circuitCanvas,
+          inspector,
           examplesCombo,
           undoButton,
           redoButton,
           inspectControl,
-          inspector,
+          simulationPanel,
           qasmButton,
           resetAllButton,
         ],
@@ -234,7 +261,8 @@ export class CircuitScreenView extends ScreenView {
   }
 
   public reset(): void {
-    // All view state is driven by model Property links, so model.reset() suffices.
+    // The rest of the view follows the model.
+    this.simulationPanel.reset();
   }
 
   public override step(_dt: number): void {

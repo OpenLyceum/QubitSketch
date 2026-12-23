@@ -7,14 +7,14 @@
  * the circuit "does": place an H on q0 and the |0⟩/|1⟩ bars split 50/50; add a Z
  * and the bars keep their lengths but one flips color (phase π apart).
  *
- * Row height auto-scales to a fixed box so the panel never overflows the screen,
- * however many qubits are active.
+ * Row height auto-scales to a fixed box so the panel never overflows the screen;
+ * see DisplayedStates for how larger registers are paged.
  */
 import type { ReadOnlyProperty } from "scenerystack/axon";
-import type { Complex } from "scenerystack/dot";
-import { roundSymmetric, toFixed } from "scenerystack/dot";
+import { toFixed } from "scenerystack/dot";
 import { Node, Rectangle, Text } from "scenerystack/scenery";
 import QubitSketchColors from "../../QubitSketchColors.js";
+import type { StatePage } from "./DisplayedStates.js";
 import { basisRowFont, ketLabel, phaseToColor } from "./displayUtils.js";
 import { PhaseLegendNode } from "./PhaseLegendNode.js";
 
@@ -25,7 +25,7 @@ const LEGEND_HEIGHT = 18;
 const LEGEND_GAP = 4;
 
 export class ProbabilityBarsNode extends Node {
-  public constructor(stateVectorProperty: ReadOnlyProperty<Complex[]>, width: number, boxHeight: number) {
+  public constructor(pageProperty: ReadOnlyProperty<StatePage>, width: number, boxHeight: number) {
     super();
 
     const trackLeft = LABEL_WIDTH;
@@ -41,18 +41,17 @@ export class ProbabilityBarsNode extends Node {
     legend.top = barsHeight + LEGEND_GAP;
     this.addChild(legend);
 
-    stateVectorProperty.link((state) => {
+    pageProperty.link(({ rows, qubitCount }) => {
       barsLayer.removeAllChildren();
-      const n = roundSymmetric(Math.log2(state.length));
-      const rowHeight = Math.min(MAX_ROW_HEIGHT, barsHeight / state.length);
+      const rowHeight = Math.min(MAX_ROW_HEIGHT, barsHeight / rows.length);
       const font = basisRowFont(rowHeight);
 
-      for (const [i, amp] of state.entries()) {
+      for (const [i, { index, amplitude: amp }] of rows.entries()) {
         const p = amp.magnitudeSquared;
         const y = i * rowHeight;
 
         barsLayer.addChild(
-          new Text(ketLabel(i, n), {
+          new Text(ketLabel(index, qubitCount), {
             font,
             fill: QubitSketchColors.textColorProperty,
             right: LABEL_WIDTH - 6,

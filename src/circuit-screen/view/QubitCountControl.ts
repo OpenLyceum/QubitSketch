@@ -5,9 +5,12 @@
  * Editing routes through model.setQubitCount (clamped, undoable); the readout tracks
  * qubitCountProperty and the active locale.
  */
-import { DerivedProperty } from "scenerystack/axon";
+import { DerivedProperty, type ReadOnlyProperty } from "scenerystack/axon";
+import { Dimension2 } from "scenerystack/dot";
 import { StringUtils } from "scenerystack/phetcommon";
 import { Node, Rectangle, Text } from "scenerystack/scenery";
+import { FlatAppearanceStrategy, RectangularPushButton } from "scenerystack/sun";
+import { MAX_QUBITS, MIN_QUBITS } from "../../common/model/GateType.js";
 import { StringManager } from "../../i18n/StringManager.js";
 import QubitSketchColors from "../../QubitSketchColors.js";
 import { QUBIT_COUNT_CONTROL } from "../../QubitSketchConstants.js";
@@ -20,26 +23,32 @@ export class QubitCountControl extends Node {
 
     const { BUTTON_SIZE, BUTTON_RADIUS, READOUT_WIDTH, READOUT_HEIGHT, SPACING } = QUBIT_COUNT_CONTROL;
 
-    // "−" button
-    const minusBox = new Rectangle(0, 0, BUTTON_SIZE, BUTTON_SIZE, {
-      fill: QubitSketchColors.buttonColorProperty,
-      stroke: QubitSketchColors.buttonStrokeColorProperty,
-      lineWidth: 1,
-      cornerRadius: BUTTON_RADIUS,
-      cursor: "pointer",
-    });
-    const minusLabel = new Text(StringManager.getInstance().getGlyphStrings().decrementStringProperty, {
-      font: FONTS.stepperButton,
-      fill: QubitSketchColors.textColorProperty,
-      centerX: BUTTON_SIZE / 2,
-      centerY: BUTTON_SIZE / 2,
-      pickable: false,
-    });
-    minusBox.addChild(minusLabel);
-    minusBox.addInputListener({
-      down: () => model.setQubitCount(model.qubitCountProperty.value - 1),
-    });
-    this.addChild(minusBox);
+    const strings = StringManager.getInstance();
+    const a11yControls = strings.getCircuitA11yStrings().controls;
+    const makeButton = (delta: 1 | -1, accessibleName: ReadOnlyProperty<string>): RectangularPushButton => {
+      const glyphs = strings.getGlyphStrings();
+      return new RectangularPushButton({
+        content: new Text(delta < 0 ? glyphs.decrementStringProperty : glyphs.incrementStringProperty, {
+          font: FONTS.stepperButton,
+          fill: QubitSketchColors.textColorProperty,
+        }),
+        size: new Dimension2(BUTTON_SIZE, BUTTON_SIZE),
+        xMargin: 0,
+        yMargin: 0,
+        cornerRadius: BUTTON_RADIUS,
+        baseColor: QubitSketchColors.buttonColorProperty,
+        disabledColor: QubitSketchColors.buttonDisabledColorProperty,
+        buttonAppearanceStrategy: FlatAppearanceStrategy,
+        listener: () => model.setQubitCount(model.qubitCountProperty.value + delta),
+        enabledProperty: new DerivedProperty([model.qubitCountProperty], (count) =>
+          delta < 0 ? count > MIN_QUBITS : count < MAX_QUBITS,
+        ),
+        accessibleName,
+      });
+    };
+
+    const minusButton = makeButton(-1, a11yControls.removeQubitStringProperty);
+    this.addChild(minusButton);
 
     // Count readout
     const readoutX = BUTTON_SIZE + SPACING;
@@ -52,7 +61,7 @@ export class QubitCountControl extends Node {
     });
     this.addChild(readoutBox);
 
-    const qubitSelectorStrings = StringManager.getInstance().getQubitSelectorStrings();
+    const qubitSelectorStrings = strings.getQubitSelectorStrings();
     const readoutStringProperty = new DerivedProperty(
       [
         model.qubitCountProperty,
@@ -70,27 +79,9 @@ export class QubitCountControl extends Node {
     });
     this.addChild(readoutText);
 
-    // "+" button
-    const plusX = readoutX + READOUT_WIDTH + SPACING;
-    const plusBox = new Rectangle(plusX, 0, BUTTON_SIZE, BUTTON_SIZE, {
-      fill: QubitSketchColors.buttonColorProperty,
-      stroke: QubitSketchColors.buttonStrokeColorProperty,
-      lineWidth: 1,
-      cornerRadius: BUTTON_RADIUS,
-      cursor: "pointer",
-    });
-    const plusLabel = new Text(StringManager.getInstance().getGlyphStrings().incrementStringProperty, {
-      font: FONTS.stepperButton,
-      fill: QubitSketchColors.textColorProperty,
-      centerX: plusX + BUTTON_SIZE / 2,
-      centerY: BUTTON_SIZE / 2,
-      pickable: false,
-    });
-    plusBox.addChild(plusLabel);
-    plusBox.addInputListener({
-      down: () => model.setQubitCount(model.qubitCountProperty.value + 1),
-    });
-    this.addChild(plusBox);
+    const plusButton = makeButton(1, a11yControls.addQubitStringProperty);
+    plusButton.left = readoutX + READOUT_WIDTH + SPACING;
+    this.addChild(plusButton);
 
     // Re-center the readout whenever its text changes (qubit count or locale).
     readoutStringProperty.link(() => {

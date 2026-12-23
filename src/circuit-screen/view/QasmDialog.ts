@@ -10,25 +10,29 @@
  * refreshes the export text from the current circuit.
  */
 import type { ReadOnlyProperty } from "scenerystack/axon";
+import { StringUtils } from "scenerystack/phetcommon";
 import { DOM, HBox, Text, VBox } from "scenerystack/scenery";
 import { Dialog } from "scenerystack/sim";
 import { ButtonNode, TextPushButton } from "scenerystack/sun";
 import { StringManager } from "../../i18n/StringManager.js";
 import QubitSketchColors from "../../QubitSketchColors.js";
 import { FONTS } from "../../QubitSketchFonts.js";
-import { circuitToQasm, qasmToCircuit } from "../model/QasmSerializer.js";
+import { circuitToQasm, countOmittedOperations, qasmToCircuit } from "../model/QasmSerializer.js";
 import type { QubitSketchModel } from "../model/QubitSketchModel.js";
 
-function makeTextarea(readOnly: boolean): HTMLTextAreaElement {
+const TEXTAREA_WIDTH = 340;
+
+function makeTextarea(readOnly: boolean, nameProperty: ReadOnlyProperty<string>): HTMLTextAreaElement {
   const el = document.createElement("textarea");
   el.readOnly = readOnly;
   el.spellcheck = false;
-  el.style.width = "340px";
+  el.style.width = `${TEXTAREA_WIDTH}px`;
   el.style.height = readOnly ? "118px" : "88px";
   el.style.fontFamily = "monospace";
   el.style.fontSize = "11px";
   el.style.resize = "none";
   el.style.boxSizing = "border-box";
+  nameProperty.link((name) => el.setAttribute("aria-label", name));
   return el;
 }
 
@@ -43,11 +47,27 @@ export function createQasmDialogOpener(model: QubitSketchModel): () => void {
   let exportEl: HTMLTextAreaElement;
   let importEl: HTMLTextAreaElement;
   let status: Text;
+  let omittedText: Text;
 
   function build(): void {
-    exportEl = makeTextarea(true);
-    importEl = makeTextarea(false);
+    const a11yControls = StringManager.getInstance().getCircuitA11yStrings().controls;
+    exportEl = makeTextarea(true, a11yControls.qasmExportStringProperty);
+    importEl = makeTextarea(false, a11yControls.qasmImportStringProperty);
     status = new Text("", { font: FONTS.captionSmall, fill: QubitSketchColors.textColorProperty });
+    omittedText = new Text("", {
+      font: FONTS.captionSmall,
+      fill: QubitSketchColors.noticeTextColorProperty,
+      maxWidth: TEXTAREA_WIDTH,
+    });
+
+    /** Shows a message beside the Load button and announces it. */
+    const showStatus = (message: ReadOnlyProperty<string>, isError: boolean): void => {
+      status.fill = isError ? QubitSketchColors.noticeTextColorProperty : QubitSketchColors.textColorProperty;
+      status.string = message.value;
+      status.addAccessibleContextResponse(message.value);
+    };
+    const showCopied = (): void => showStatus(strings.copiedStringProperty, false);
+    const showCopyFailed = (): void => showStatus(strings.copyFailedStringProperty, true);
 
     const copyButton = new TextPushButton(strings.copyStringProperty, {
       buttonAppearanceStrategy: ButtonNode.FlatAppearanceStrategy,
@@ -60,11 +80,13 @@ export function createQasmDialogOpener(model: QubitSketchModel): () => void {
         } catch {
           ok = false;
         }
-        if (!ok && navigator.clipboard) {
-          navigator.clipboard.writeText(exportEl.value).catch(() => undefined);
+        if (ok) {
+          showCopied();
+        } else if (navigator.clipboard) {
+          navigator.clipboard.writeText(exportEl.value).then(showCopied, showCopyFailed);
+        } else {
+          showCopyFailed();
         }
-        status.fill = QubitSketchColors.textColorProperty;
-        status.string = strings.copiedStringProperty.value;
       },
     });
 
@@ -73,8 +95,7 @@ export function createQasmDialogOpener(model: QubitSketchModel): () => void {
       listener: () => {
         const parsed = qasmToCircuit(importEl.value);
         if (parsed === null) {
-          status.fill = QubitSketchColors.xGateColorProperty;
-          status.string = strings.errorStringProperty.value;
+          showStatus(strings.errorStringProperty, true);
           return;
         }
         model.loadCircuit(parsed.circuit, parsed.qubitCount);
@@ -87,10 +108,12 @@ export function createQasmDialogOpener(model: QubitSketchModel): () => void {
       spacing: 8,
       children: [
         label(strings.exportLabelStringProperty),
-        new DOM(exportEl),
+        // DOM nodes ignore mouse and touch unless input is allowed explicitly.
+        new DOM(exportEl, { allowInput: true }),
+        omittedText,
         copyButton,
         label(strings.importLabelStringProperty),
-        new DOM(importEl),
+        new DOM(importEl, { allowInput: true }),
         new HBox({ spacing: 10, align: "center", children: [loadButton, status] }),
       ],
     });
@@ -114,6 +137,11 @@ export function createQasmDialogOpener(model: QubitSketchModel): () => void {
       build();
     }
     exportEl.value = circuitToQasm(model.circuitProperty.value, model.qubitCountProperty.value);
+    const omitted = countOmittedOperations(exportEl.value);
+    const omittedPattern =
+      omitted === 1 ? strings.omittedSingularPatternStringProperty : strings.omittedPluralPatternStringProperty;
+    omittedText.string = StringUtils.fillIn(omittedPattern.value, { count: omitted });
+    omittedText.visible = omitted > 0;
     importEl.value = "";
     status.string = "";
     dialog?.show();

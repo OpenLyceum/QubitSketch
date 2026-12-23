@@ -30,20 +30,25 @@ on each probability update, including a change of prefix.
   Calls to `loadCircuit` and `restoreCircuit` must supply an already valid grid.
 - **Undo stores inputs.** A cell edit replaces its row. The past stack holds up to
   100 grid and wire-count snapshots. Consecutive angle changes on the same cell
-  share a history key. Inspect is transient and clears on edits and history replay.
-  A refused placement leaves both inspect and history alone.
+  share a history key until `endThetaEdit` marks the end of a slider drag. Inspect is transient and clears on edits and history replay.
+  A refused placement leaves both inspect and history alone and sets `noticeProperty`.
+- **State lists show eight rows.** `DisplayedStates.ts` pages larger registers by
+  probability, so the most likely states come first. All three lists share the page.
 
 ## Sharing and interchange
 
 `?qubits=4` sets a starting preference. A valid `#circuit=` hash restores the grid
 and wire count at startup without adding history. Later external hash changes use
 `loadCircuit` so they can be undone. `CircuitUrlSync.ts` writes with `replaceState`
-to avoid a hash-change loop and removes the hash for an empty grid. Reset clears
+to avoid a hash-change loop and removes the hash for an empty grid. It waits for a
+250 ms pause in editing and catches errors, because Safari limits the call rate. A hash
+that cannot be read stays in the address bar until the first edit and raises a notice. Reset clears
 the circuit and history and uses the preference for the wire count.
 
 `CircuitSerializer.ts` preserves hidden rows. OpenQASM export covers visible rows
 only. `QasmExport.ts` wraps supported open controls in X gates and emits a comment
-for unsupported combinations. `QasmImport.ts` ignores barriers and measurements,
+for unsupported combinations, which the dialog counts. Controlled S, T, S† and T† use `cu1`. `QasmImport.ts` rejects repeated, out-of-range or
+undeclared operands. It ignores barriers and measurements,
 packs independent operations together and reserves whole columns for controlled
 operations and swaps. Expansion can exceed the eight-column limit. Use the hash
 to preserve the layout. Keep name mappings in `QasmMappings.ts` and expression
@@ -52,8 +57,11 @@ parsing in `QasmAngle.ts`.
 ## Accessibility
 
 Palette tools and slots are buttons. Enter or Space first selects a tool and then
-places it at the named wire and step. Measure announces the sampled outcome.
+places it at the named wire and step, or opens the angle of a rotation already there.
+Each slot is named by its content. `CircuitDescriber.ts` builds the text for slots, the
+screen summary, the readouts and edit announcements. Measure announces the sampled outcome.
 Ctrl or Command with Z undoes an edit, with Y or Shift+Z redoes it.
+Text fields keep their own undo, and an open dialog suspends the shortcuts.
 `CircuitScreenView` registers the shortcut cleanup with its disposal emitter.
 The screen keeps URL sync for its lifetime. Short-lived callers of `attachUrlSync`
 must retain its cleanup function because the window listener captures the model.

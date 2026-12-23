@@ -14,7 +14,7 @@ Physics for educators: `doc/model.md`. Architecture: `doc/implementation-notes.m
 |---|---|
 | Screen | `src/circuit-screen/CircuitScreen.ts` |
 | Model | `model/QubitSketchModel.ts`, `QuantumSimulator.ts` (pure engine), `GateType.ts`, `GateMatrices.ts`, `CircuitGrid.ts`, `ColumnRules.ts`, `CircuitSerializer.ts`, `CircuitUrlSync.ts`, `QasmSerializer.ts` (barrel over `QasmExport/Import/Mappings/Angle.ts`) |
-| View | `view/CircuitScreenView.ts`, `CircuitCanvas.ts`, `GatePalettePanel.ts`, `BlochSpheresNode.ts`, `CircuitScreenSummaryContent.ts` |
+| View | `view/CircuitScreenView.ts`, `CircuitCanvas.ts`, `GatePalettePanel.ts`, `BlochSpheresNode.ts`, `DisplayedStates.ts` (paging of the state lists), `CircuitDescriber.ts` (all screen-reader text), `CircuitNoticeNode.ts`, `CircuitScreenSummaryContent.ts` |
 | Constants / colors | `src/QubitSketchConstants.ts`, `QubitSketchColors.ts`, `src/i18n/StringManager.ts` |
 
 ## Model
@@ -30,6 +30,7 @@ Physics for educators: `doc/model.md`. Architecture: `doc/implementation-notes.m
 | `probabilitiesProperty` | derived | \|αₖ\|² per basis state |
 | `blochVectorsProperty` | derived | per-qubit reduced Bloch vector (length < 1 ⇒ entangled) |
 | `inspectStepProperty` | `Property<number \| null>` | step-through inspect cursor (excluded from undo/URL) |
+| `noticeProperty` | `ReadOnlyProperty<CircuitNotice \| null>` | why the last placement was refused, or an unreadable link; cleared by the next edit or tool change |
 | `canUndoProperty` / `canRedoProperty` | derived | history availability |
 
 ### Simulation rules & numerics
@@ -43,7 +44,7 @@ Physics for educators: `doc/model.md`. Architecture: `doc/implementation-notes.m
 ## Accessibility
 
 Follows the shared [OpenLyceum accessibility convention](https://github.com/OpenLyceum/Baton/blob/main/ACCESSIBILITY.md).
-`CircuitScreenView` registers `CircuitScreenSummaryContent` (live current-details: qubit count)
+`CircuitScreenView` registers `CircuitScreenSummaryContent` (live current-details: qubit count, gates per step, resulting states)
 via the `screenSummaryContent` super-option, and orders the PDOM through a wrapper `Node`. A11y
 strings live under the top-level `a11y` key in each locale JSON, via `StringManager.getCircuitA11yStrings()`.
 
@@ -62,6 +63,10 @@ Actual specs:
 - `tests/serializers.test.ts` — URL + QASM round-trips, import column packing, malformed-input tolerance, angle-expression parsing (scientific notation, nested parens, garbage rejection)
 - `tests/qubit-sketch-model.test.ts` — placement guards (column shapes), undo/redo history
 - `tests/column-rules.test.ts` — the shared legality predicate + all three writers; includes a 4000-edit editor fuzz asserting the invariant holds over the whole grid after every reachable edit
+- `tests/circuit-presets.test.ts` — final state of every example circuit
+- `tests/circuit-url-sync.test.ts` — debounced URL saves, a throwing `replaceState`, unreadable links
+- `tests/displayed-states.test.ts`, `tests/circuit-describer.test.ts` — state-list paging, screen-reader text
+- `tests/browser/circuit-editing.spec.ts` — Playwright: QASM boxes by mouse and touch, keyboard editing, panel layout (`npx playwright test tests/browser`)
 - `tests/display-utils.test.ts` — amplitude/phase formatting (consistent U+2212 minus, no negative zero)
 - `tests/memory-leak.test.ts` (covers `GatePalettePanel.dispose()` — palette drag previews and tooltips link global color Properties; hover enter/exit cycles release each `MatrixTooltipNode` and its description Text)
 - Shared grid/cell builders live in `tests/helpers.ts`
@@ -72,6 +77,8 @@ Run `npm test`. CI runs the suite when a `test` script is present.
 
 - URL hash `#circuit=…` shares circuits; QASM dialog for export/import (teaching subset). Undo/redo (Ctrl+Z / Ctrl+Y); inspect mode scrubs columns without changing stored circuit.
 - **Adding a gate:** key in `GateType.ts` → matrix in `GateMatrices.ts` → color in `QubitSketchColors.ts` → maps in `GateNode.ts` → `ALL_TOOLS` in `GatePalettePanel.ts` → locale JSON + `StringManager.getDescriptionStrings()`.
+- **Three ways to edit a slot:** `activateCell` (click, tap, Enter: opens an existing rotation's angle, else places), `dropCell` (palette drop: never toggles), `placeCell` (the toggle itself). Only the eraser deletes a rotation.
+- Rotation angles are never wrapped by 360°: that flips a sign a controlled rotation makes visible.
 - Non-goals: arithmetic/QFT/Grover gates; time-animated gates; mid-circuit collapsing measurement; one target gate per column when controls present.
 
 ## Compliance carve-outs

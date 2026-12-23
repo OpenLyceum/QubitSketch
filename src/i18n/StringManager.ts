@@ -159,6 +159,32 @@ export class StringManager {
     };
   }
 
+  /** Total-shots readout. Zero has its own string because languages disagree on its number. */
+  public getShotsStrings(): {
+    readonly zeroStringProperty: ReadOnlyProperty<string>;
+    readonly singularPatternStringProperty: ReadOnlyProperty<string>;
+    readonly pluralPatternStringProperty: ReadOnlyProperty<string>;
+  } {
+    return stringProperties.shots;
+  }
+
+  /** Readout of the control that pages the basis-state lists. */
+  public getStatePagerStrings(): {
+    readonly rangePatternStringProperty: ReadOnlyProperty<string>;
+  } {
+    return stringProperties.statePager;
+  }
+
+  /** Messages shown when an edit is refused or a shared link cannot be read. */
+  public getNoticesStrings(): {
+    readonly controlledColumnStringProperty: ReadOnlyProperty<string>;
+    readonly swapColumnStringProperty: ReadOnlyProperty<string>;
+    readonly hiddenWireStringProperty: ReadOnlyProperty<string>;
+    readonly invalidLinkStringProperty: ReadOnlyProperty<string>;
+  } {
+    return stringProperties.notices;
+  }
+
   /** Labels for the rotation-gate angle inspector. */
   public getInspectorStrings(): {
     readonly angleStringProperty: ReadOnlyProperty<string>;
@@ -200,6 +226,9 @@ export class StringManager {
     readonly copiedStringProperty: ReadOnlyProperty<string>;
     readonly loadStringProperty: ReadOnlyProperty<string>;
     readonly errorStringProperty: ReadOnlyProperty<string>;
+    readonly copyFailedStringProperty: ReadOnlyProperty<string>;
+    readonly omittedSingularPatternStringProperty: ReadOnlyProperty<string>;
+    readonly omittedPluralPatternStringProperty: ReadOnlyProperty<string>;
   } {
     const q = stringProperties.qasm;
     return {
@@ -211,6 +240,9 @@ export class StringManager {
       copiedStringProperty: q.copiedStringProperty,
       loadStringProperty: q.loadStringProperty,
       errorStringProperty: q.errorStringProperty,
+      copyFailedStringProperty: q.copyFailedStringProperty,
+      omittedSingularPatternStringProperty: q.omittedSingularPatternStringProperty,
+      omittedPluralPatternStringProperty: q.omittedPluralPatternStringProperty,
     };
   }
 
