@@ -59,14 +59,19 @@ function ghz(): Grid {
   return g;
 }
 
-/** CHSH / Bell-inequality demo: an entangled pair viewed through two measurement-angle rotations. */
+/**
+ * CHSH / Bell-inequality demo: an entangled pair viewed through two measurement-angle rotations.
+ *
+ * Measuring after Ry(a) and Ry(b) gives the correlation cos(a − b), here cos(π/4) ≈ 0.707. This is
+ * ONE of the four settings a CHSH test combines; the full sum reaches 2√2, above the classical 2.
+ */
 function chsh(): Grid {
   const g = emptyGrid();
   gate(g, 0, 0, "H");
   ctrl(g, 0, 1);
   target(g, 1, 1, "X");
-  param(g, 0, 2, "Y", Math.PI / 4);
-  param(g, 1, 2, "Y", -Math.PI / 4);
+  param(g, 0, 2, "Y", Math.PI / 8);
+  param(g, 1, 2, "Y", -Math.PI / 8);
   return g;
 }
 

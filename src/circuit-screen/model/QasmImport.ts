@@ -8,6 +8,7 @@
  * Endianness note: qubit `q[k]` maps to circuit row k (qubit 0 = least-significant bit).
  */
 
+import { moduloBetweenDown } from "scenerystack/dot";
 import {
   type CircuitCell,
   GateType,
@@ -21,7 +22,7 @@ import type { MutableGrid } from "./CircuitGrid.js";
 import { emptyGrid } from "./CircuitGrid.js";
 import { isApplicableCircuit } from "./ColumnRules.js";
 import { parseAngle } from "./QasmAngle.js";
-import { GATE_TO_QASM, ROT_TO_QASM, SINGLE_CONTROL_QASM } from "./QasmMappings.js";
+import { CONTROLLED_PHASE_QASM, GATE_TO_QASM, ROT_TO_QASM, SINGLE_CONTROL_QASM } from "./QasmMappings.js";
 
 // Reverse lookup tables, derived from the forward maps so the two directions cannot drift.
 const QASM_TO_GATE = new Map(Object.values(GateType).map((gate) => [GATE_TO_QASM[gate], gate]));
@@ -39,20 +40,45 @@ const QASM_CONTROL_TO_AXIS = new Map(ROTATION_AXES.map((axis) => [ROT_TO_QASM[ax
 /** Statements with no effect on our unitary, statevector model — silently ignored on import. */
 const IGNORED_STATEMENTS = new Set(["openqasm", "include", "creg", "barrier", "measure"]);
 
-/** Parses `name[index]` qubit operands, returning their indices (null if any is malformed). */
-function parseOperands(operandStr: string): number[] | null {
-  const parts = operandStr
-    .split(",")
-    .map((s) => s.trim())
-    .filter((s) => s.length > 0);
+/** Two phases this close (radians) are the same gate; covers angles written as rounded decimals. */
+const PHASE_TOLERANCE = 1e-5;
+
+/** The fixed gate whose phase on |1⟩ is `angle` (modulo a full turn), or null if there is none. */
+function phaseGate(angle: number): GateType | null {
+  const isAngle = (target: number): boolean =>
+    Math.abs(moduloBetweenDown(angle - target, -Math.PI, Math.PI)) < PHASE_TOLERANCE;
+  if (isAngle(Math.PI)) {
+    return "Z";
+  }
+  return (
+    Object.values(GateType).find((gate) => {
+      const phase = CONTROLLED_PHASE_QASM[gate];
+      return phase !== undefined && isAngle(phase.angle);
+    }) ?? null
+  );
+}
+
+/** A declared quantum register. */
+type QuantumRegister = { readonly name: string; readonly size: number };
+
+/**
+ * Parses `name[index]` qubit operands, returning their indices. Null if any is malformed, names
+ * another register, lies outside the declared size, or repeats an earlier operand.
+ */
+function parseOperands(operandStr: string, register: QuantumRegister): number[] | null {
+  const parts = operandStr.split(",").map((s) => s.trim());
   const indices: number[] = [];
   for (const part of parts) {
-    const m = part.match(/^[A-Za-z_]\w*\s*\[\s*(\d+)\s*\]$/);
-    const digits = m?.[1];
-    if (digits === undefined) {
+    const operand = parseIndexed(part);
+    if (
+      operand === null ||
+      operand.name !== register.name ||
+      operand.value >= register.size ||
+      indices.includes(operand.value)
+    ) {
       return null;
     }
-    indices.push(Number.parseInt(digits, 10));
+    indices.push(operand.value);
   }
   return indices;
 }
@@ -111,6 +137,17 @@ function parseMultiQubitStatement(name: string, param: string | undefined, opera
       { wire: a, cell: { kind: "control" } },
       { wire: b, cell: { kind: "controlledTarget", gate } },
     ]);
+  }
+  // Controlled phase, for the angles that match one of the fixed phase gates.
+  if (name === "cu1" && operands.length === 2 && a !== undefined && b !== undefined) {
+    const angle = param === undefined ? null : parseAngle(param);
+    const phase = angle === null ? null : phaseGate(angle);
+    return phase === null
+      ? null
+      : spanOp([
+          { wire: a, cell: { kind: "control" } },
+          { wire: b, cell: { kind: "controlledTarget", gate: phase } },
+        ]);
   }
   // Single-control rotation (crx, cry, crz).
   const axis = QASM_CONTROL_TO_AXIS.get(name);
@@ -187,15 +224,17 @@ function splitStatement(stmt: string): { name: string; param: string | undefined
   return { name: name.toLowerCase(), param, rest: stmt.slice(pos).trim() };
 }
 
-/** Parses the size out of a `qreg name[N]` declaration body, or null if malformed. */
-function parseQregSize(rest: string): number | null {
-  const reg = rest.match(/^[A-Za-z_]\w*\s*\[\s*(\d+)\s*\]$/);
-  return reg?.[1] === undefined ? null : Number.parseInt(reg[1], 10);
+/** Parses `name[N]` — a register declaration body or a single operand — or null if malformed. */
+function parseIndexed(text: string): { name: string; value: number } | null {
+  const match = text.match(/^([A-Za-z_]\w*)\s*\[\s*(\d+)\s*\]$/);
+  const name = match?.[1];
+  const digits = match?.[2];
+  return name === undefined || digits === undefined ? null : { name, value: Number.parseInt(digits, 10) };
 }
 
 /**
  * Parses an OpenQASM 2.0 program into a circuit grid. Returns null on anything it cannot
- * represent — an unknown gate, more than one qreg, or a circuit too wide/tall.
+ * represent — an unknown gate, a missing or second qreg, an invalid operand, or a circuit too wide/tall.
  */
 export function qasmToCircuit(qasm: string): { circuit: CircuitCell[][]; qubitCount: number } | null {
   // Strip // line comments and /* */ block comments, then split on ';'.
@@ -205,8 +244,7 @@ export function qasmToCircuit(qasm: string): { circuit: CircuitCell[][]; qubitCo
     .map((s) => s.trim())
     .filter((s) => s.length > 0);
 
-  let declaredQubits: number | null = null;
-  let maxWire = -1;
+  let register: QuantumRegister | null = null;
   const ops: ParsedOp[] = [];
 
   for (const stmt of statements) {
@@ -218,17 +256,19 @@ export function qasmToCircuit(qasm: string): { circuit: CircuitCell[][]; qubitCo
 
     if (name === "qreg") {
       // Multiple quantum registers are unsupported.
-      declaredQubits = declaredQubits === null ? parseQregSize(rest) : null;
-      if (declaredQubits === null) {
+      const declared: ReturnType<typeof parseIndexed> = register === null ? parseIndexed(rest) : null;
+      if (declared === null) {
         return null;
       }
+      register = { name: declared.name, size: declared.value };
       continue;
     }
     if (IGNORED_STATEMENTS.has(name)) {
       continue;
     }
 
-    const operands = parseOperands(rest);
+    // OpenQASM requires a register to be declared before it is used.
+    const operands = register === null ? null : parseOperands(rest, register);
     if (operands === null) {
       return null;
     }
@@ -236,13 +276,10 @@ export function qasmToCircuit(qasm: string): { circuit: CircuitCell[][]; qubitCo
     if (op === null) {
       return null;
     }
-    for (const wire of operands) {
-      maxWire = Math.max(maxWire, wire);
-    }
     ops.push(op);
   }
 
-  const qubitCount = Math.max(declaredQubits ?? 0, maxWire + 1);
+  const qubitCount = register?.size ?? 0;
   if (qubitCount < MIN_QUBITS || qubitCount > MAX_QUBITS) {
     return null;
   }

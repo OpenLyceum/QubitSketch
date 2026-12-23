@@ -4,10 +4,11 @@
  * Circuit grid → OpenQASM 2.0 (a teaching subset, for copy-into-Qiskit interop).
  *
  *   - Exports the gates QubitSketch supports (h, x, y, z, s, t, sdg, tdg, sx, rx/ry/rz)
- *     plus the common controlled forms in qelib1 (cx, cy, cz, ch, ccx, crx, cry, crz)
- *     and swap. Anti-controls (◦) are emitted by conjugating the control wire with x.
- *   - Anything OpenQASM 2.0 can't express directly (e.g. a controlled-S, or 3+ controls)
- *     is emitted as a clear `// unsupported` comment rather than incorrect output.
+ *     plus the common controlled forms in qelib1 (cx, cy, cz, ch, ccx, crx, cry, crz,
+ *     and cu1 for controlled s, t, sdg, tdg) and swap. Anti-controls (◦) are emitted by conjugating the control wire with x.
+ *   - Anything OpenQASM 2.0 can't express directly (e.g. a controlled-√X, or 3+ controls)
+ *     is emitted as a clear `// unsupported` comment rather than incorrect output;
+ *     {@link countOmittedOperations} lets the dialog tell the user.
  *
  * Endianness note: circuit row k maps to qubit `q[k]` (qubit 0 = least-significant bit).
  */
@@ -17,7 +18,9 @@ import { cellGate, NUM_STEPS } from "../../common/model/GateType.js";
 import type { Grid } from "./CircuitGrid.js";
 import { cellAt, classifyColumn, columnHasControl } from "./CircuitGrid.js";
 import { formatAngle } from "./QasmAngle.js";
-import { GATE_TO_QASM, ROT_TO_QASM, SINGLE_CONTROL_QASM } from "./QasmMappings.js";
+import { CONTROLLED_PHASE_QASM, GATE_TO_QASM, ROT_TO_QASM, SINGLE_CONTROL_QASM } from "./QasmMappings.js";
+
+const OMITTED_COMMENT = "// unsupported in OpenQASM 2.0:";
 
 /** A gate-bearing cell reduced to what export needs. */
 type GateTarget = { wire: number } & (
@@ -31,6 +34,10 @@ function controlledStatement(controls: readonly number[], target: GateTarget): s
   if (controls.length === 1) {
     const c = `q[${controls[0]}]`;
     if (target.kind === "gate") {
+      const phase = CONTROLLED_PHASE_QASM[target.gate];
+      if (phase !== undefined) {
+        return `cu1(${phase.expression}) ${c},${targets};`;
+      }
       const name = SINGLE_CONTROL_QASM[target.gate];
       return name ? `${name} ${c},${targets};` : null;
     }
@@ -73,7 +80,7 @@ function emitControlledColumn(
   const stmt = controlledStatement([...onControls, ...offControls], target);
   if (stmt === null) {
     const label = target.kind === "rot" ? `controlled-${ROT_TO_QASM[target.axis].single}` : `controlled-${target.gate}`;
-    lines.push(`// unsupported in OpenQASM 2.0: ${label} with ${onControls.length + offControls.length} control(s)`);
+    lines.push(`${OMITTED_COMMENT} ${label} with ${onControls.length + offControls.length} control(s)`);
     return;
   }
   for (const a of offControls) {
@@ -125,4 +132,9 @@ export function circuitToQasm(circuit: Grid, qubitCount: number): string {
     columnToQasm(circuit, qubitCount, step, lines);
   }
   return `${lines.join("\n")}\n`;
+}
+
+/** How many circuit operations an exported program leaves out because OpenQASM 2.0 cannot express them. */
+export function countOmittedOperations(qasm: string): number {
+  return qasm.split("\n").filter((line) => line.startsWith(OMITTED_COMMENT)).length;
 }

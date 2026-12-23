@@ -7,7 +7,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { deserialize, serialize } from "../src/circuit-screen/model/CircuitSerializer.js";
-import { circuitToQasm, qasmToCircuit } from "../src/circuit-screen/model/QasmSerializer.js";
+import { circuitToQasm, countOmittedOperations, qasmToCircuit } from "../src/circuit-screen/model/QasmSerializer.js";
 import { simulate } from "../src/circuit-screen/model/QuantumSimulator.js";
 import { ANTI, CTRL, grid, H, probs, SWAP, TARGET_X, X } from "./helpers.js";
 
@@ -36,12 +36,16 @@ describe("CircuitSerializer (URL hash)", () => {
     expect(deserialize('{"v":99,"q":2,"c":[]}')).toBeNull();
   });
 
-  it("ignores unknown gate tokens and clamps the qubit count", () => {
-    const out = deserialize('{"v":1,"q":99,"c":["gNope,gH"]}');
-    expect(out).not.toBeNull();
-    expect(out!.qubitCount).toBe(5);
-    expect(out!.circuit[0]![0]).toEqual({ kind: "empty" });
-    expect(out!.circuit[0]![1]).toEqual({ kind: "gate", gate: "H" });
+  it("clamps the qubit count", () => {
+    expect(deserialize('{"v":1,"q":99,"c":["gH"]}')!.qubitCount).toBe(5);
+  });
+
+  it("rejects content it cannot represent instead of dropping it", () => {
+    expect(deserialize('{"v":1,"q":2,"c":["gNope,gH"]}')).toBeNull(); // unknown gate
+    expect(deserialize('{"v":1,"q":2,"c":["pX"]}')).toBeNull(); // no angle
+    expect(deserialize('{"v":1,"q":2,"c":["pX1.5abc"]}')).toBeNull(); // trailing junk
+    expect(deserialize('{"v":1,"q":2,"c":[".,.,.,.,.,.,.,.,gH"]}')).toBeNull(); // ninth step
+    expect(deserialize('{"v":1,"q":5,"c":["","","","","","gH"]}')).toBeNull(); // sixth qubit
   });
 });
 
@@ -92,9 +96,10 @@ describe("QasmSerializer", () => {
   });
 
   it("emits only a comment (no stray x conjugation) for gates OpenQASM 2.0 cannot express", () => {
-    // Anti-controlled S has no qelib1 form; the x-conjugation must not be emitted around a comment.
-    const c = grid({ "0,0": ANTI, "1,0": { kind: "controlledTarget", gate: "S" } });
+    // Anti-controlled √X has no qelib1 form; the x-conjugation must not be emitted around a comment.
+    const c = grid({ "0,0": ANTI, "1,0": { kind: "controlledTarget", gate: "Vx" } });
     const qasm = circuitToQasm(c, 2);
+    expect(countOmittedOperations(qasm)).toBe(1);
     expect(qasm).toContain("// unsupported in OpenQASM 2.0");
     expect(qasm).not.toContain("x q[");
   });
@@ -141,6 +146,39 @@ describe("QasmSerializer", () => {
     expect(qasmToCircuit(`${QASM_HEADER}qreg q[2];\nmystery q[0];\n`)).toBeNull();
     expect(qasmToCircuit(`${QASM_HEADER}qreg q[2];\nqreg r[2];\n`)).toBeNull();
     expect(qasmToCircuit(`${QASM_HEADER}qreg q[9];\n`)).toBeNull();
+  });
+
+  it.each(["S", "T", "Sdg", "Tdg"] as const)("round-trips a controlled %s through cu1", (gate) => {
+    const c = grid({ "0,0": CTRL, "1,0": { kind: "controlledTarget", gate } });
+    const qasm = circuitToQasm(c, 2);
+    expect(qasm).toContain("cu1(");
+    expect(countOmittedOperations(qasm)).toBe(0);
+    expect(qasmToCircuit(qasm)!.circuit).toEqual(c);
+  });
+
+  it("reads cu1 angles by the phase they mean, and rejects ones without a gate", () => {
+    const target = (angle: string) => qasmToCircuit(`${QASM_HEADER}qreg q[2];\ncu1(${angle}) q[0],q[1];\n`);
+    expect(target("pi")!.circuit[1]![0]).toEqual({ kind: "controlledTarget", gate: "Z" });
+    expect(target("3*pi/2")!.circuit[1]![0]).toEqual({ kind: "controlledTarget", gate: "Sdg" });
+    expect(target("0.785398")!.circuit[1]![0]).toEqual({ kind: "controlledTarget", gate: "T" });
+    expect(target("pi/8")).toBeNull();
+  });
+
+  it.each([
+    "qreg q[2]; cx q[0],q[0];",
+    "qreg q[3]; ccx q[0],q[0],q[1];",
+    "qreg q[2]; swap q[0],q[0];",
+    "qreg q[2]; x q[4];",
+    "qreg q[2]; x r[0];",
+    "qreg q[2]; cx q[0],,q[1];",
+    "x q[0]; qreg q[2];",
+    "x q[0];",
+  ])("rejects the invalid program %s", (program) => {
+    expect(qasmToCircuit(QASM_HEADER + program)).toBeNull();
+  });
+
+  it("accepts a register with another name", () => {
+    expect(qasmToCircuit(`${QASM_HEADER}qreg data[2]; x data[1];`)!.circuit[1]![0]).toEqual(X);
   });
 
   describe("angle parsing", () => {

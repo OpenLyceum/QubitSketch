@@ -165,3 +165,94 @@ describe("editing during inspection", () => {
     expect(model.probabilitiesProperty.value[1]).toBeCloseTo(0.5);
   });
 });
+
+describe("activating and dropping on an occupied slot", () => {
+  const rx = (theta: number): CircuitCell => ({ kind: "paramGate", axis: "X", theta });
+
+  it("activating a rotation opens its angle whatever the tool; only the eraser deletes it", () => {
+    const model = new QubitSketchModel();
+    place(model, "Rx", 0, 0);
+    model.setCellTheta(0, 0, 1);
+    for (const tool of ["Rx", "H", "control"] as const) {
+      model.selectedCellProperty.value = null;
+      model.selectedToolProperty.value = tool;
+      model.activateCell(0, 0);
+      expect(cellAt(model, 0, 0)).toEqual(rx(1));
+      expect(model.selectedCellProperty.value).toEqual({ qubit: 0, step: 0 });
+    }
+    model.selectedToolProperty.value = "eraser";
+    model.activateCell(0, 0);
+    expect(cellAt(model, 0, 0).kind).toBe("empty");
+  });
+
+  it("dropping a tool on its own gate leaves it alone; another gate replaces it", () => {
+    const model = new QubitSketchModel();
+    model.dropCell(0, 0);
+    model.dropCell(0, 0);
+    expect(cellAt(model, 0, 0)).toEqual({ kind: "gate", gate: "H" });
+
+    place(model, "Rx", 1, 0);
+    model.setCellTheta(1, 0, 1);
+    model.dropCell(1, 0);
+    expect(cellAt(model, 1, 0)).toEqual(rx(1));
+
+    model.selectedToolProperty.value = "X";
+    model.dropCell(0, 0);
+    expect(cellAt(model, 0, 0)).toEqual({ kind: "gate", gate: "X" });
+  });
+
+  it("undoes two separate drags of one angle separately", () => {
+    const model = new QubitSketchModel();
+    place(model, "Rx", 0, 0);
+    model.setCellTheta(0, 0, 1);
+    model.setCellTheta(0, 0, 1.1);
+    model.endThetaEdit();
+    model.setCellTheta(0, 0, 2);
+    model.undo();
+    expect(cellAt(model, 0, 0)).toEqual(rx(1.1));
+    model.undo();
+    expect(cellAt(model, 0, 0)).toEqual(rx(Math.PI / 2));
+  });
+});
+
+describe("refusal notices", () => {
+  it("explains a refused control or gate and clears at the next tool change", () => {
+    const model = new QubitSketchModel();
+    place(model, "H", 0, 0);
+    place(model, "H", 1, 0);
+    expect(model.noticeProperty.value).toBeNull();
+    place(model, "control", 2, 0);
+    expect(model.noticeProperty.value).toEqual({ kind: "controlledColumn", onHiddenWire: false });
+    model.selectedToolProperty.value = "X";
+    expect(model.noticeProperty.value).toBeNull();
+  });
+
+  it("explains a refusal that involves a swap", () => {
+    const model = new QubitSketchModel();
+    place(model, "swap", 0, 0);
+    place(model, "H", 1, 0);
+    expect(model.noticeProperty.value).toEqual({ kind: "swapColumn", onHiddenWire: false });
+  });
+
+  it("says when the conflict is on a hidden wire", () => {
+    const model = new QubitSketchModel();
+    place(model, "H", 2, 0);
+    model.setQubitCount(2);
+    place(model, "H", 1, 0);
+    place(model, "control", 0, 0);
+    expect(model.noticeProperty.value).toEqual({ kind: "controlledColumn", onHiddenWire: true });
+  });
+
+  it("notifies again when the same placement is refused twice, and clears on an edit", () => {
+    const model = new QubitSketchModel();
+    place(model, "swap", 0, 0);
+    model.selectedToolProperty.value = "H";
+    let count = 0;
+    model.noticeProperty.lazyLink(() => count++);
+    model.placeCell(1, 0);
+    model.placeCell(1, 0);
+    expect(count).toBe(2);
+    model.placeCell(1, 1);
+    expect(model.noticeProperty.value).toBeNull();
+  });
+});

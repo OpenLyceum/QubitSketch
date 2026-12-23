@@ -26,6 +26,17 @@ export const ROT_TO_QASM: Record<RotationAxis, { single: string; controlled: str
   Z: { single: "rz", controlled: "crz" },
 };
 
+/**
+ * The phase each diagonal gate adds to |1⟩, for those whose controlled form qelib1 writes as
+ * `cu1(angle)`. `expression` is the exact text exported for it.
+ */
+export const CONTROLLED_PHASE_QASM: Partial<Record<GateType, { angle: number; expression: string }>> = {
+  S: { angle: Math.PI / 2, expression: "pi/2" },
+  T: { angle: Math.PI / 4, expression: "pi/4" },
+  Sdg: { angle: -Math.PI / 2, expression: "-pi/2" },
+  Tdg: { angle: -Math.PI / 4, expression: "-pi/4" },
+};
+
 /** Single-control forms of fixed gates that exist in qelib1. */
 export const SINGLE_CONTROL_QASM: Partial<Record<GateType, string>> = {
   X: "cx",

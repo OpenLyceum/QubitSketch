@@ -7,5 +7,5 @@
  *   - {@link qasmToCircuit} — QASM program → circuit grid (see QasmImport.ts)
  * with the gate-name maps in QasmMappings.ts and the angle formatter/parser in QasmAngle.ts.
  */
-export { circuitToQasm } from "./QasmExport.js";
+export { circuitToQasm, countOmittedOperations } from "./QasmExport.js";
 export { qasmToCircuit } from "./QasmImport.js";

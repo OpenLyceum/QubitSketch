@@ -33,7 +33,8 @@ Columns act from left to right. Each replaces $|\psi\rangle$ by $U|\psi\rangle$.
   X, Y, Z, S, T, S†, T† and √X. S and T multiply the amplitude for the target's
   $|1\rangle$ component by $i$ and $e^{i\pi/4}$ respectively. Their daggers reverse those phases.
 - Rotations use $R_A(\theta)=\cos(\theta/2)I-i\sin(\theta/2)A$ for $A=X,Y,Z$.
-  The inspector spans 0–360° and a new rotation starts at 90° ($\pi/2$ radians).
+  The inspector spans −360° to 360°, since a full turn flips a sign that a controlled
+  rotation makes visible, and a new rotation starts at 90° ($\pi/2$ radians).
 - A filled control requires 1 and an open control requires 0. The single target acts
   only where all conditions hold. X with one filled control gives CNOT, with two it
   gives Toffoli. Controls without a visible target leave the state unchanged.
@@ -57,6 +58,14 @@ $(|00\rangle+|11\rangle)/\sqrt 2$ both vectors vanish, yet the two bits always a
 Measure samples an entire bit string with probability $p_k$. Repeated shots leave
 the state intact. Editing, changing the wire count or moving the inspect cursor
 recomputes the probabilities and clears the tally.
+
+## Bell inequality example
+
+The example measures the Bell pair after $R_y(a)$ and $R_y(b)$. The two bits then have
+correlation $P(\text{same})-P(\text{different})=\cos(a-b)$. With $a=22.5°$ and
+$b=-22.5°$ this is $0.707$, so $|00\rangle$ and $|11\rangle$ each have probability 42.7%.
+A full CHSH test combines four such settings. Quantum mechanics reaches
+$2\sqrt2\approx2.83$, while any local classical model stays at or below 2.
 
 ## Simplifications and assumptions
 

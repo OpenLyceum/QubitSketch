@@ -24,8 +24,9 @@ import {
 import type { Complex, Vector3 } from "scenerystack/dot";
 import { Range, roundSymmetric } from "scenerystack/dot";
 import type { TModel } from "scenerystack/joist";
-import type { CircuitCell, GateType, SelectedTool } from "../../common/model/GateType.js";
+import type { CircuitCell, SelectedTool } from "../../common/model/GateType.js";
 import {
+  cellGate,
   cellsEqual,
   DEFAULT_QUBITS,
   EMPTY_CELL,
@@ -41,11 +42,33 @@ import { cellAt, classifyColumn, columnHasControl, emptyGrid, withCell } from ".
 import { censusColumn, isApplicableColumn } from "./ColumnRules.js";
 import { computeBlochVectors, simulate } from "./QuantumSimulator.js";
 
+/** Every tool that puts something down (all but the eraser). */
+type PlacingTool = Exclude<SelectedTool, "eraser">;
+
 /** A position in the circuit grid. */
 export type GridPosition = { readonly qubit: number; readonly step: number };
 
+/**
+ * A short message the view shows about the last thing that did not happen.
+ *   invalidLink      — a `#circuit=` link could not be read
+ *   controlledColumn — refused: the column would hold a control and more than one gate
+ *   swapColumn       — refused: a SWAP must own its column
+ * `onHiddenWire` is true when the conflicting cell sits on a wire hidden by the qubit count.
+ */
+export type CircuitNotice =
+  | { readonly kind: "invalidLink" }
+  | { readonly kind: "controlledColumn" | "swapColumn"; readonly onHiddenWire: boolean };
+
 /** A point-in-time circuit state for undo/redo. The grid is immutable, so this is a cheap reference. */
 type CircuitSnapshot = { readonly circuit: Grid; readonly qubitCount: number };
+
+/** True if the cell is already what the tool places (for a rotation, at any angle). */
+function toolMatchesCell(tool: PlacingTool, cell: CircuitCell): boolean {
+  if (cell.kind === "paramGate") {
+    return (tool === "Rx" || tool === "Ry" || tool === "Rz") && ROTATION_TOOL_AXIS[tool] === cell.axis;
+  }
+  return cell.kind === tool || cellGate(cell) === tool;
+}
 
 export class QubitSketchModel implements TModel {
   /** Backing store for the qubit count; its initial value is injected via the constructor. */
@@ -69,6 +92,10 @@ export class QubitSketchModel implements TModel {
    */
   private readonly _inspectStepProperty = new Property<number | null>(null);
   public readonly inspectStepProperty: ReadOnlyProperty<number | null> = this._inspectStepProperty;
+
+  /** Why the last action was refused, or null. Cleared by the next edit or tool change. */
+  private readonly _noticeProperty = new Property<CircuitNotice | null>(null);
+  public readonly noticeProperty: ReadOnlyProperty<CircuitNotice | null> = this._noticeProperty;
 
   /** Backing store for the circuit grid; mutated only through this model's methods. */
   private readonly _circuitProperty: Property<Grid>;
@@ -153,6 +180,13 @@ export class QubitSketchModel implements TModel {
         this.selectedCellProperty.value = null;
       }
     });
+
+    const clearNotice = (): void => {
+      this._noticeProperty.value = null;
+    };
+    this.circuitProperty.lazyLink(clearNotice);
+    this.qubitCountProperty.lazyLink(clearNotice);
+    this.selectedToolProperty.lazyLink(clearNotice);
   }
 
   /** Rounds and clamps a requested qubit count into the supported [MIN_QUBITS, MAX_QUBITS] range. */
@@ -189,81 +223,95 @@ export class QubitSketchModel implements TModel {
    * only while part of it is hidden would then have a gate silently dropped — a gate the canvas
    * still draws. Checking the whole grid keeps the invariant true at every wire count.
    */
-  private wouldRemainApplicable(qubitIndex: number, stepIndex: number, cell: CircuitCell): boolean {
+  private wouldRemainApplicable(
+    qubitIndex: number,
+    stepIndex: number,
+    cell: CircuitCell,
+    rowCount = MAX_QUBITS,
+  ): boolean {
     const circuit = this.circuitProperty.value;
     const column: CircuitCell[] = [];
-    for (let q = 0; q < MAX_QUBITS; q++) {
+    for (let q = 0; q < rowCount; q++) {
       column.push(q === qubitIndex ? cell : cellAt(circuit, q, stepIndex));
     }
     return isApplicableColumn(censusColumn(column));
   }
 
-  /**
-   * Computes the cell a control/swap marker tool would leave, or null if the placement is refused.
-   * Clicking the marker's own cell clears it (toggle).
-   */
-  private nextMarkerCell(
-    tool: "control" | "antiControl" | "swap",
-    current: CircuitCell,
-    qubitIndex: number,
-    stepIndex: number,
-  ): CircuitCell | null {
-    if (current.kind === tool) {
-      return EMPTY_CELL;
-    }
-    const cell: CircuitCell =
-      tool === "swap" ? { kind: "swap" } : tool === "control" ? { kind: "control" } : { kind: "antiControl" };
-    return this.wouldRemainApplicable(qubitIndex, stepIndex, cell) ? cell : null;
-  }
-
-  /**
-   * Computes the cell the active tool would leave at the position, or null if the placement is
-   * refused. Each tool toggles: clicking the same tool on a cell it already occupies clears it.
-   * Placements the simulator would silently ignore are refused, keeping every column one of the
-   * three supported shapes: plain gates only, one controlled operation, or one SWAP pair.
-   * Clearing (toggle-off / eraser) is always allowed.
-   */
-  private nextCellForTool(
-    tool: SelectedTool,
-    current: CircuitCell,
-    qubitIndex: number,
-    stepIndex: number,
-  ): CircuitCell | null {
-    if (tool === "eraser") {
-      return EMPTY_CELL;
-    }
+  /** The cell a placing tool puts down at the position, before any legality check. */
+  private cellForTool(tool: PlacingTool, qubitIndex: number, stepIndex: number): CircuitCell {
     if (tool === "control" || tool === "antiControl" || tool === "swap") {
-      return this.nextMarkerCell(tool, current, qubitIndex, stepIndex);
+      return { kind: tool };
     }
     if (tool === "Rx" || tool === "Ry" || tool === "Rz") {
-      const axis = ROTATION_TOOL_AXIS[tool];
-      if (current.kind === "paramGate" && current.axis === axis) {
-        return EMPTY_CELL;
-      }
-      const rotation: CircuitCell = { kind: "paramGate", axis, theta: Math.PI / 2 };
-      return this.wouldRemainApplicable(qubitIndex, stepIndex, rotation) ? rotation : null;
+      return { kind: "paramGate", axis: ROTATION_TOOL_AXIS[tool], theta: Math.PI / 2 };
     }
-    const gate: GateType = tool;
-    if ((current.kind === "gate" || current.kind === "controlledTarget") && current.gate === gate) {
-      return EMPTY_CELL;
-    }
-    const placed: CircuitCell = this.columnHasControlExcept(stepIndex, qubitIndex)
-      ? { kind: "controlledTarget", gate }
-      : { kind: "gate", gate };
-    return this.wouldRemainApplicable(qubitIndex, stepIndex, placed) ? placed : null;
+    return { kind: this.columnHasControlExcept(stepIndex, qubitIndex) ? "controlledTarget" : "gate", gate: tool };
+  }
+
+  /** Reports why `cell` was refused at the position. */
+  private showRefusalNotice(qubitIndex: number, stepIndex: number, cell: CircuitCell): void {
+    const circuit = this.circuitProperty.value;
+    const hasSwap =
+      cell.kind === "swap" || circuit.some((row, q) => q !== qubitIndex && row[stepIndex]?.kind === "swap");
+    this._noticeProperty.value = {
+      kind: hasSwap ? "swapColumn" : "controlledColumn",
+      onHiddenWire: this.wouldRemainApplicable(qubitIndex, stepIndex, cell, this.qubitCountProperty.value),
+    };
+  }
+
+  /** Reports that the circuit in a shared link could not be read. */
+  public showInvalidLinkNotice(): void {
+    this._noticeProperty.value = { kind: "invalidLink" };
   }
 
   /**
-   * Applies the currently selected tool to the given grid position (see {@link nextCellForTool}
-   * for the per-tool placement and refusal rules).
+   * Responds to a click, tap or key press on a slot. An existing rotation gate opens its angle
+   * inspector whatever tool is selected (only the eraser deletes it); any other slot gets the
+   * selected tool.
+   */
+  public activateCell(qubitIndex: number, stepIndex: number): void {
+    const current = cellAt(this.circuitProperty.value, qubitIndex, stepIndex);
+    if (current.kind === "paramGate" && this.selectedToolProperty.value !== "eraser") {
+      this.selectedCellProperty.value = { qubit: qubitIndex, step: stepIndex };
+    } else {
+      this.placeCell(qubitIndex, stepIndex);
+    }
+  }
+
+  /**
+   * Responds to a palette tool dropped on a slot. Unlike {@link placeCell} this never toggles:
+   * dropping a gate on the same gate leaves it alone, including a rotation's angle.
+   */
+  public dropCell(qubitIndex: number, stepIndex: number): void {
+    const tool = this.selectedToolProperty.value;
+    const current = cellAt(this.circuitProperty.value, qubitIndex, stepIndex);
+    if (tool === "eraser" || !toolMatchesCell(tool, current)) {
+      this.placeCell(qubitIndex, stepIndex);
+    } else if (current.kind === "paramGate") {
+      this.selectedCellProperty.value = { qubit: qubitIndex, step: stepIndex };
+    }
+  }
+
+  /**
+   * Applies the currently selected tool to the given grid position. Each tool toggles: using the
+   * same tool on a cell it already occupies clears it. Placements the simulator would silently
+   * ignore are refused with a notice, keeping every column one of the three supported shapes:
+   * plain gates only, one controlled operation, or one SWAP pair. Clearing (toggle-off / eraser)
+   * is always allowed.
    */
   public placeCell(qubitIndex: number, stepIndex: number): void {
+    const tool = this.selectedToolProperty.value;
     const current = cellAt(this.circuitProperty.value, qubitIndex, stepIndex);
-    const next = this.nextCellForTool(this.selectedToolProperty.value, current, qubitIndex, stepIndex);
+    const next =
+      tool === "eraser" || toolMatchesCell(tool, current) ? EMPTY_CELL : this.cellForTool(tool, qubitIndex, stepIndex);
 
-    // A refused placement or a click that changes nothing (e.g. the eraser on an empty cell)
+    // A click that changes nothing (e.g. the eraser on an empty cell) or a refused placement
     // records no history and leaves inspect mode alone.
-    if (next === null || cellsEqual(current, next)) {
+    if (cellsEqual(current, next)) {
+      return;
+    }
+    if (next.kind !== "empty" && !this.wouldRemainApplicable(qubitIndex, stepIndex, next)) {
+      this.showRefusalNotice(qubitIndex, stepIndex, next);
       return;
     }
     // Editing the circuit leaves step-through inspect mode so the displays stay authoritative.
@@ -284,6 +332,11 @@ export class QubitSketchModel implements TModel {
     // Coalesce a continuous slider drag on one cell into a single undo step.
     this.pushHistory(`theta:${qubitIndex}:${stepIndex}`);
     this.setCell(qubitIndex, stepIndex, { kind: "paramGate", axis: current.axis, theta });
+  }
+
+  /** Ends a slider drag or key press, so the next angle change is a separate undo step. */
+  public endThetaEdit(): void {
+    this.lastHistoryKey = null;
   }
 
   /** Sets the qubit count (clamped to range), recording an undo step. */

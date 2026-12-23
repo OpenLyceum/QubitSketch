@@ -13,7 +13,7 @@
  *
  * `deserialize` is deliberately tolerant: any malformed input yields null rather
  * than throwing, so a bad URL just falls back to an empty circuit. "Malformed"
- * includes a payload whose columns are not shapes the simulator applies in full —
+ * includes an unknown cell token, cells outside the grid, and a payload whose columns are not shapes the simulator applies in full —
  * see the note on {@link deserialize}.
  */
 
@@ -77,8 +77,9 @@ function parseToken(token: string): CircuitCell | null {
     if (axis !== "X" && axis !== "Y" && axis !== "Z") {
       return null;
     }
-    const theta = Number.parseFloat(rest.slice(1));
-    if (!Number.isFinite(theta)) {
+    const angle = rest.slice(1).trim();
+    const theta = Number(angle);
+    if (angle === "" || !Number.isFinite(theta)) {
       return null;
     }
     return { kind: "paramGate", axis: axis as RotationAxis, theta };
@@ -116,6 +117,9 @@ export function deserialize(text: string): { circuit: CircuitCell[][]; qubitCoun
     return null;
   }
   const rows: readonly unknown[] = record.c;
+  if (rows.length > MAX_QUBITS) {
+    return null;
+  }
 
   const rawCount = typeof record.q === "number" ? record.q : 1;
   const qubitCount = Math.max(MIN_QUBITS, Math.min(MAX_QUBITS, roundSymmetric(rawCount)));
@@ -125,9 +129,17 @@ export function deserialize(text: string): { circuit: CircuitCell[][]; qubitCoun
     const encodedRow = rows[q];
     const rowStr = typeof encodedRow === "string" ? encodedRow : "";
     const tokens = rowStr === "" ? [] : rowStr.split(",");
+    if (tokens.length > NUM_STEPS) {
+      return null;
+    }
     const row: CircuitCell[] = [];
     for (let s = 0; s < NUM_STEPS; s++) {
-      row.push(parseToken(tokens[s] ?? ".") ?? EMPTY_CELL);
+      const cell = parseToken(tokens[s] ?? ".");
+      if (cell === null) {
+        // Dropping an unknown gate would silently load a different circuit.
+        return null;
+      }
+      row.push(cell);
     }
     circuit.push(row);
   }
