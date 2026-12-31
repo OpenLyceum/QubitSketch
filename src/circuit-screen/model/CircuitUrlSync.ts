@@ -19,7 +19,7 @@ import { CIRCUIT_QUERY_KEY, qubitSketchQueryParameterSchema } from "../../prefer
 import { deserialize, serialize } from "./CircuitSerializer.js";
 import type { QubitSketchModel } from "./QubitSketchModel.js";
 
-/** Pause in editing after which the circuit is written to the URL (ms). */
+/** Pause in editing after which the circuit is written to the URL (ms).  @internal Exported for unit tests; not part of the application API. */
 export const URL_SAVE_DELAY = 250;
 
 function isEmptyCircuit(circuit: ReadonlyArray<ReadonlyArray<{ kind: string }>>): boolean {
